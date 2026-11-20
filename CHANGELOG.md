@@ -15,6 +15,7 @@
 - Экзамен (`express_exam.mjs`): общие запреты набора (`global_must_not`) доходят до каждого сценария — раньше терялись молча; `tests/run_all.sh` гоняет и `test_*.mjs` (под bun).
 - Штурман: «да» хозяина засчитывается без номера сообщения — ищется среди его последних сообщений боту Милы; send-guard отдаёт вопрос Штурмана хозяину точным шаблоном, без «Мой ход / Ваш ход».
 - Кормилец: чат, который ведёт маршрутизатор контекста по чату (`~/work/chats/router.json`), основной сессии не подаётся — только пока маршрутизатор жив (`router.alive` не старше 5 мин), иначе подаётся как прежде; хозяин и чаты команды не уходят в маршрутизатор никогда. Нет или кривой `router.json` — всё как прежде. Тест — `install/test_feeder_routed.py`.
+- Строка приветствия в группе — и на узбекском: в `mila-in-chat` рядом с русской и английской («Salom, men {ismim}, sun'iy intellektman.», по упоминанию — «Meni @{nikim} orqali chaqiring.»). Тест — `install/test_hello_lines.py`.
 
 ## v1.7.15 · 28.11 — safety guards that do not fall away; a promise with a time only on a schedule, in any chat; people are written to through my Telegram tools
 
