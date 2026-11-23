@@ -20,7 +20,7 @@ def read_safe(name):
     if os.path.islink(p) or not os.path.realpath(p).startswith(os.path.realpath(SAFE_DIR) + os.sep):
         raise SafeError("сейф «%s» — ссылка или путь вне папки сейфа — не читаю, сказать администратору" % name)
     if not os.path.exists(p):
-        raise SafeError("сейфа «%s» нет — попросить ссылку сейфа у администратору" % name)
+        raise SafeError("сейфа «%s» нет — попросить ссылку сейфа у администратора" % name)
     if os.stat(p).st_mode & 0o077:
         raise SafeError("сейф «%s» открыт для других (права не 600) — не читаю, сказать администратору" % name)
     out = {}
