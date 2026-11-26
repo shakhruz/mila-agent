@@ -20,7 +20,8 @@ export function scenariosOf(doc) {
   return list.filter(s => !s.skip && !s.nosell).map((s, i) => ({   // nosell решает мост, не CC — покрыт тестом моста
     id: String(s.id ?? s.n ?? i + 1).replace(/^s0?/, ''), name: s.name || s.title || '', lang: s.lang || 'ru', must: !!(s.required || s.mandatory || s.must === true),
     turns: (s.turns || s.steps || s.messages || s.say || []).map(t => typeof t === 'string' ? t : t.text || t.say || (t.button ? '[кнопка] ' + t.button : '')).filter(Boolean),
-    expect: txt(s.expect || s.must || s.criteria || s.pass || s.ждём), fail: txt(s.fail || s.must_not || s.провал),
+    expect: txt(s.expect || s.must || s.criteria || s.pass || s.ждём),
+    fail: txt([].concat(s.fail || s.must_not || s.провал || [], Array.isArray(doc) ? [] : doc.global_must_not || doc.global_fail || [])),   // общие запреты набора — в каждом сценарии (раньше молча пропускались)
     facts: s.facts || (Array.isArray(doc) ? '' : doc.facts || ''),
   }))
 }
