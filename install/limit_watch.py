@@ -139,7 +139,9 @@ def parse_reset_text(text, hit_epoch):
             return cand.timestamp(), tzn
         except ValueError:
             pass
-    for f in ("%b %d at %I:%M%p", "%b %d at %I%p", "%B %d at %I:%M%p", "%B %d at %I%p"):
+    # «Sep 2 at 10am» и «Dec 2, 2am» (с запятой — так пишет лимит модели): обе формы
+    for f in ("%b %d at %I:%M%p", "%b %d at %I%p", "%B %d at %I:%M%p", "%B %d at %I%p",
+              "%b %d, %I:%M%p", "%b %d, %I%p", "%B %d, %I:%M%p", "%B %d, %I%p"):
         try:
             t = _dt.datetime.strptime(when.replace("AM", "am").replace("PM", "pm"), f)
             cand = base.replace(month=t.month, day=t.day, hour=t.hour, minute=t.minute,
@@ -560,7 +562,10 @@ def hold(claude_dir=CLAUDE_DIR, pid_file=None, _cache={}):
             v = (False, None, "сессия перезапущена после лимита — отпускаю")
         else:
             until = max(det["hit"]["resets_at"], det["hit"].get("resets_at_api") or 0)
-            v = (True, until, "лимит до %s" % fmt_hm(until, det["hit"].get("tz") or DEFAULT_TZ))
+            tzn = det["hit"].get("tz") or DEFAULT_TZ
+            # не сегодня — с датой: «до 02:00» у недельного лимита читается как «этой ночью»
+            same_day = fmt_date_hm(until, tzn)[:5] == fmt_date_hm(now, tzn)[:5]
+            v = (True, until, "лимит до %s" % (fmt_hm(until, tzn) if same_day else fmt_date_hm(until, tzn)))
     _cache["at"], _cache["v"] = now, v
     return v
 
