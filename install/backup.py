@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import time
@@ -188,7 +189,7 @@ def path_size(p):
 
 def archives(out_dir):
     try:
-        names = [n for n in os.listdir(out_dir) if n.endswith(".tar.gz")]
+        names = [n for n in os.listdir(out_dir) if n.endswith((".tar.gz", ".tar.gz.cms"))]
     except OSError:
         return []
     rows = []
@@ -216,7 +217,7 @@ def remote_latest(target):
     host, remote_dir = target.split(":", 1)
     r = subprocess.run(
         ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", host,
-         "cd %s 2>/dev/null && ls -1t mila-*.tar.gz 2>/dev/null | head -1"
+         "cd %s 2>/dev/null && ls -1t mila-*.tar.gz mila-*.tar.gz.cms 2>/dev/null | head -1"
          % shlex.quote(remote_dir)],
         capture_output=True, text=True)
     if r.returncode != 0:
@@ -312,16 +313,66 @@ def _reserve_bytes():
         return 1024 * 1024 * 1024
 
 
-def space_check(out_dir, items=None, disk_usage=None):
+def space_check(out_dir, items=None, disk_usage=None, copies=1):
     """Хватит ли места: данные без сжатия (верхняя граница архива) + запас. → (можно, нужно, свободно).
     28.11 общий диск сервера заполнила копия без такой проверки — копия не должна сама уронить машину."""
     data = sum(path_size(src) for _k, src, _w in (ITEMS if items is None else items) if os.path.exists(src))
-    need = data + _reserve_bytes()
+    need = data * copies + _reserve_bytes()          # с шифрованием на время записи лежат и открытый, и зашифрованный
     free = (disk_usage or shutil.disk_usage)(out_dir).free
     return free >= need, need, free
 
 
-def cmd_run(out_dir, target=None, keep=7):
+def encrypt(path, cert):
+    """Архив → path.cms (CMS, AES-256, открытым сертификатом клиента; закрытый ключ — только у клиента, не здесь).
+    Открытый архив удаляется. Сбой — зашифрованный недописанный удалён, открытый тоже: копию без шифрования
+    не оставляю и не отправляю. → путь .cms или None."""
+    out = path + ".cms"
+    tmp = out + ".part"
+    try:
+        r = subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes-256-cbc", "-outform", "DER",
+                            "-in", path, "-out", tmp, cert], capture_output=True, text=True, timeout=3600)
+        if r.returncode != 0 or not os.path.getsize(tmp):
+            raise OSError((r.stderr or "openssl").strip().splitlines()[-1][:160] if r.stderr else "openssl")
+        with open(tmp, "rb") as f:
+            if f.read(262)[257:262] == b"ustar":              # проверка: это не открытый tar
+                raise OSError("на выходе открытый архив")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, out)
+        return out
+    except (OSError, subprocess.SubprocessError) as e:
+        print("🔴 шифрование не удалось: %s — копию не оставляю" % e, file=sys.stderr)
+        for p in (tmp, out):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+        return None
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def cmd_decrypt(src, key, out):
+    """Для пробы восстановления: path.cms + закрытый ключ клиента → открытый архив."""
+    tmp = out + ".part"
+    r = subprocess.run(["openssl", "cms", "-decrypt", "-binary", "-inform", "DER", "-in", src, "-inkey", key, "-out", tmp],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        try:
+            os.remove(tmp)                                       # openssl оставляет пустой файл и при отказе
+        except OSError:
+            pass
+        print("🔴 не расшифровалось (не тот ключ или файл повреждён)", file=sys.stderr)
+        return 1
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, out)
+    print("🟢 %s" % out)
+    return 0
+
+
+def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
     stamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d-%H%M%S")
     host = os.uname().nodename.split(".")[0]
@@ -331,7 +382,10 @@ def cmd_run(out_dir, target=None, keep=7):
     manifest = {"created": datetime.now(timezone.utc).astimezone().isoformat(),
                 "host": host, "items": [], "excluded": [w for _p, w in NEVER]}
 
-    fits, need, free = space_check(out_dir)
+    if encrypt_to and not os.path.isfile(encrypt_to):
+        print("🔴 нет сертификата клиента для шифрования: %s — копию не делаю" % encrypt_to, file=sys.stderr)
+        return 1
+    fits, need, free = space_check(out_dir, copies=2 if encrypt_to else 1)
     if not fits:
         print("🔴 мало места для копии: нужно %s (данные без сжатия + запас %s), свободно %s — копию не делаю"
               % (human_size(need), human_size(_reserve_bytes()), human_size(free)), file=sys.stderr)
@@ -432,6 +486,11 @@ def cmd_run(out_dir, target=None, keep=7):
         os.remove(path)
         return 1
 
+    if encrypt_to:
+        path = encrypt(path, encrypt_to)
+        if not path:
+            return 1
+        print("   зашифрован: %s · %s" % (os.path.basename(path), human_size(os.path.getsize(path))))
     ok = True
     if target:
         ok = ship(path, target)
@@ -498,7 +557,7 @@ def ship(path, target, keep_remote=30):
     # Ротация на той стороне: без неё диск сервера тихо заполнится за год.
     subprocess.run(
         ["ssh", "-o", "BatchMode=yes", host,
-         "cd %s && ls -1t mila-*.tar.gz 2>/dev/null | tail -n +%d | xargs -r rm -f"
+         "cd %s && ls -1t mila-*.tar.gz mila-*.tar.gz.cms 2>/dev/null | tail -n +%d | xargs -r rm -f"
          % (shlex.quote(remote_dir), keep_remote + 1)],
         capture_output=True, text=True)
     return True
@@ -532,20 +591,30 @@ def cmd_list(out_dir):
 def main():
     ap = argparse.ArgumentParser(description="Бэкап памяти агента")
     ap.add_argument("command", nargs="?", default="status",
-                    choices=["status", "run", "list"])
+                    choices=["status", "run", "list", "decrypt"])
     ap.add_argument("--out", default=DEFAULT_OUT, help="куда складывать архивы")
     ap.add_argument("--to", default=os.environ.get("MILA_BACKUP_TARGET"),
                     help="куда отправить копию: user@host:/path "
                          "(или переменная MILA_BACKUP_TARGET)")
     ap.add_argument("--keep", type=int, default=7,
                     help="сколько архивов держать локально")
+    ap.add_argument("--encrypt-to", default=os.environ.get("MILA_BACKUP_ENCRYPT_TO"),
+                    help="сертификат клиента (PEM): архив шифруется им, открытый не хранится и не отправляется")
+    ap.add_argument("--file", help="decrypt: какой .cms расшифровать")
+    ap.add_argument("--key", help="decrypt: закрытый ключ клиента (PEM)")
+    ap.add_argument("--dest", help="decrypt: куда положить открытый архив")
     args = ap.parse_args()
 
     out = os.path.expanduser(args.out)
     if args.command == "status":
         return cmd_status(out, args.to)
     if args.command == "run":
-        return cmd_run(out, args.to, args.keep)
+        return cmd_run(out, args.to, args.keep, args.encrypt_to)
+    if args.command == "decrypt":
+        if not (args.file and args.key and args.dest):
+            print("decrypt: нужны --file, --key, --dest", file=sys.stderr)
+            return 2
+        return cmd_decrypt(args.file, args.key, args.dest)
     return cmd_list(out)
 
 
