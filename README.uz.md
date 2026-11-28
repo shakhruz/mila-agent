@@ -15,6 +15,14 @@ Vazifalarni taqsimlaydi, kimning navbati ekanini kuzatadi, rahbarga ertalabki re
 </p>
 
 <p align="center">
+  <a href="#tez-boshlash"><b>O‘rnatish</b></a> ·
+  <a href="docs/THREAT-MODEL.md"><b>Tahdid modeli</b></a> ·
+  <a href="docs/README.md"><b>Hujjatlar</b></a> ·
+  <a href="https://github.com/shakhruz/mila-agent/discussions"><b>Hamjamiyat</b></a> ·
+  <a href="https://milaagent.com">milaagent.com</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/shakhruz/mila-agent/tags"><img src="https://img.shields.io/github/v/tag/shakhruz/mila-agent?sort=semver&label=version" alt="Latest version"></a>
   <a href="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml"><img src="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>

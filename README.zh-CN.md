@@ -15,6 +15,14 @@ Mila 像团队成员一样工作：你在团队群里给她一个任务，她会
 </p>
 
 <p align="center">
+  <a href="#快速开始"><b>安装</b></a> ·
+  <a href="docs/THREAT-MODEL.md"><b>威胁模型</b></a> ·
+  <a href="docs/README.md"><b>文档</b></a> ·
+  <a href="https://github.com/shakhruz/mila-agent/discussions"><b>社区</b></a> ·
+  <a href="https://milaagent.com">milaagent.com</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/shakhruz/mila-agent/tags"><img src="https://img.shields.io/github/v/tag/shakhruz/mila-agent?sort=semver&label=version" alt="Latest version"></a>
   <a href="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml"><img src="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>

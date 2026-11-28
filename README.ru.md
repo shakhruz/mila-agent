@@ -15,6 +15,14 @@
 </p>
 
 <p align="center">
+  <a href="#быстрый-старт"><b>Установка</b></a> ·
+  <a href="docs/THREAT-MODEL.md"><b>Модель угроз</b></a> ·
+  <a href="docs/README.ru.md"><b>Документация</b></a> ·
+  <a href="https://github.com/shakhruz/mila-agent/discussions"><b>Сообщество</b></a> ·
+  <a href="https://milaagent.com">milaagent.com</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/shakhruz/mila-agent/tags"><img src="https://img.shields.io/github/v/tag/shakhruz/mila-agent?sort=semver&label=version" alt="Latest version"></a>
   <a href="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml"><img src="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
