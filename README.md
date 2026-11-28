@@ -48,15 +48,18 @@ When a team grows, everything still runs through the leader: questions, approval
 
 ## Roadmap
 
-The slogan is where we are going. Next for teams:
+The slogan is where we are going, and we are building all of it. Status as of today:
 
-- 🔜 Roles — owner, admin, member, viewer — and who approves what
-- 🔜 Web chat with Mila on the desktop, sign-in by invitation
-- 🔜 Leader panel: people and AI agents, tasks, approvals waiting, simple numbers
-- 🔜 Tasks with an assignee (a person or an agent), a due date and a status
-- 🔜 Team memory with access rules, next to each person's private memory
-- 🔜 Onboarding a new team member: invitation, role, introduction, checklist
-- 🔜 Desktop app: start and sign in with one click
+1. **Users and roles** — owner, admin, member, viewer, and who approves what — *next*
+2. **Web chat** with Mila on the desktop, sign-in by invitation — *in progress*
+3. **Leader panel** — the team, tasks, approvals waiting, key numbers — *next*
+4. **Tasks with an assignee** — a person or an AI agent, a due date and a status — *next*
+5. **Team memory** — shared knowledge with access rules, next to each person's private memory — *next*
+6. **Onboarding a new member** — invitation, role, introduction, checklist — *next*
+7. **Action log and a team install** — who did what, and a server setup made for a team — *next*
+
+Paid, on top of the open core: advanced dashboards, SSO, CRM and HR integrations.
+Later: a desktop app — start and sign in with one click.
 
 ## Quick start
 

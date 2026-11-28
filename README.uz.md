@@ -40,15 +40,18 @@ Jamoa o‘sganda hamma narsa baribir rahbar orqali o‘tadi: savollar, kelishuvl
 
 ## Reja
 
-Shior — bu yo‘nalish. Jamoalar uchun keyingisi:
+Shior — bu yo‘nalish, va biz hammasini quryapmiz. Bugungi holat:
 
-- 🔜 Rollar — ega, administrator, a’zo, kuzatuvchi — va kim nimani tasdiqlaydi
-- 🔜 Kompyuterda Mila bilan veb-chat, taklif bo‘yicha kirish
-- 🔜 Rahbar paneli: odamlar va AI-agentlar, vazifalar, kutayotgan kelishuvlar, oddiy raqamlar
-- 🔜 Ijrochisi (odam yoki agent), muddati va holati bor vazifalar
-- 🔜 Kirish qoidalari bilan jamoa xotirasi — har kimning shaxsiy xotirasi yonida
-- 🔜 Yangi a’zoni ishga kiritish: taklif, rol, tanishuv, chek-list
-- 🔜 Kompyuter ilovasi: bir bosishda ishga tushirish va kirish
+1. **Foydalanuvchilar va rollar** — ega, administrator, a’zo, kuzatuvchi, va kim nimani tasdiqlaydi — *keyingisi*
+2. **Veb-chat** — kompyuterda Mila bilan, taklif bo‘yicha kirish — *ishlanmoqda*
+3. **Rahbar paneli** — jamoa, vazifalar, kutayotgan kelishuvlar, asosiy raqamlar — *keyingisi*
+4. **Ijrochisi bor vazifalar** — odam yoki AI-agent, muddat va holat — *keyingisi*
+5. **Jamoa xotirasi** — kirish qoidalari bilan umumiy bilimlar, har kimning shaxsiy xotirasi yonida — *keyingisi*
+6. **Yangi a’zoni ishga kiritish** — taklif, rol, tanishuv, chek-list — *keyingisi*
+7. **Harakatlar jurnali va «jamoa uchun» o‘rnatish** — kim nima qildi, jamoaga mo‘ljallangan server o‘rnatish — *keyingisi*
+
+Pullik, ochiq yadro ustida: kengaytirilgan panellar, SSO, CRM va HR integratsiyalari.
+Keyinroq: kompyuter ilovasi — bir bosishda ishga tushirish va kirish.
 
 ## Mijozingiz tilida gapiradi
 
