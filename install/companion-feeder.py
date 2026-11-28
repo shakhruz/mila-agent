@@ -358,7 +358,11 @@ def _own_username():
 
 # Контекст по чату: чаты, которые ведёт маршрутизатор (своя короткая сессия на ход), основной сессии не подаются —
 # иначе на одно сообщение ответили бы двое. Список — ключи «chats» в router.json маршрутизатора.
+# Два предохранителя: (1) маршрутизатор молчит (отметки жизни router.alive рядом с router.json нет или она старше
+# ROUTER_ALIVE_MAX) — подаю сессии сама, сообщение не теряется; (2) хозяин и чаты команды (OWNER_ID, owners/allowFrom
+# access.json, MILA_DEV_CHAT, MILA_HOD_CHATS) не уходят в маршрутизатор никогда, даже если стоят в списке.
 ROUTED_FILE = os.environ.get("COMPANION_ROUTED_CHATS", os.path.expanduser("~/work/chats/router.json"))
+ROUTER_ALIVE_MAX = 300
 _routed_cache = {"mtime": None, "chats": frozenset()}
 
 
@@ -377,6 +381,39 @@ def routed_chats(path=None):
             _routed_cache["chats"] = frozenset()
         _routed_cache["mtime"] = mt
     return _routed_cache["chats"]
+
+
+def router_alive(path=None, now=time.time):
+    """Маршрутизатор жив: отметка router.alive рядом с router.json не старше ROUTER_ALIVE_MAX секунд."""
+    try:
+        return now() - os.stat(os.path.join(os.path.dirname(path or ROUTED_FILE), "router.alive")).st_mtime <= ROUTER_ALIVE_MAX
+    except OSError:
+        return False
+
+
+def never_routed():
+    """Хозяин и чаты команды — их слышит только основная сессия."""
+    ids = {os.environ.get("OWNER_ID", "")} | set((os.environ.get("MILA_DEV_CHAT", "") + "," + os.environ.get("MILA_HOD_CHATS", "")).split(","))
+    try:
+        a = json.load(open(os.path.join(STATE, "access.json"), encoding="utf-8"))
+        for k in ("owners", "allowFrom"):
+            if isinstance(a.get(k), list):
+                ids |= {str(x) for x in a[k]}
+    except Exception:
+        pass
+    return {x.strip() for x in ids if x and x.strip()}
+
+
+def route_skip(chat):
+    """True — чат ведёт живой маршрутизатор, основной сессии не подаю. Иначе (не в списке, хозяин/команда, маршрутизатор
+    молчит) — False, подаю как прежде; про молчащий маршрутизатор — строка журнала."""
+    chat = str(chat)
+    if chat not in routed_chats() or chat in never_routed():
+        return False
+    if not router_alive():
+        log_once("router-silent-%s" % chat, "routed chat=%s — маршрутизатор молчит, подаю сама" % chat, every=600)
+        return False
+    return True
 
 
 def gate_message(p, m, own=None, ours=None):
@@ -733,7 +770,7 @@ def main():
             if e and e.get("method") == "notifications/claude/channel":
                 p = e.get("params") or {}
                 m = p.get("meta") or {}
-                if str(m.get("chat_id")) in routed_chats():
+                if route_skip(m.get("chat_id")):
                     log_once("routed-%s" % m.get("chat_id"), "routed chat=%s — ведёт маршрутизатор, основной сессии не подаю" % m.get("chat_id"), every=3600)
                 elif gate_message(p, m):
                     try:
