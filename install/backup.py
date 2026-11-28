@@ -26,6 +26,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tarfile
 import time
@@ -303,6 +304,23 @@ def cmd_status(out_dir, target=None):
     return 1 if bad else 0
 
 
+def _reserve_bytes():
+    """Запас свободного места, который копия обязана оставить на диске (МБ, MILA_BACKUP_RESERVE_MB, по умолчанию 1024)."""
+    try:
+        return max(0, int(os.environ.get("MILA_BACKUP_RESERVE_MB", "1024"))) * 1024 * 1024
+    except ValueError:
+        return 1024 * 1024 * 1024
+
+
+def space_check(out_dir, items=None, disk_usage=None):
+    """Хватит ли места: данные без сжатия (верхняя граница архива) + запас. → (можно, нужно, свободно).
+    28.11 общий диск сервера заполнила копия без такой проверки — копия не должна сама уронить машину."""
+    data = sum(path_size(src) for _k, src, _w in (ITEMS if items is None else items) if os.path.exists(src))
+    need = data + _reserve_bytes()
+    free = (disk_usage or shutil.disk_usage)(out_dir).free
+    return free >= need, need, free
+
+
 def cmd_run(out_dir, target=None, keep=7):
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
     stamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d-%H%M%S")
@@ -313,47 +331,61 @@ def cmd_run(out_dir, target=None, keep=7):
     manifest = {"created": datetime.now(timezone.utc).astimezone().isoformat(),
                 "host": host, "items": [], "excluded": [w for _p, w in NEVER]}
 
+    fits, need, free = space_check(out_dir)
+    if not fits:
+        print("🔴 мало места для копии: нужно %s (данные без сжатия + запас %s), свободно %s — копию не делаю"
+              % (human_size(need), human_size(_reserve_bytes()), human_size(free)), file=sys.stderr)
+        return 1
+
     added = 0
     cleaned = 0
-    with tarfile.open(tmp, "w:gz") as tar:
-        for key, src, why in ITEMS:
-            if not os.path.exists(src):
-                continue
-
-            # Каждый файл — через вычищенный поток, и одиночный, и лежащий в
-            # глубине каталога. Исключить по имени мало: ключ модели штатно
-            # лежит внутри settings.json, ключ, присланный клиентом, — внутри
-            # журнала, а переписанный руками — внутри карточки чата. Раньше всё
-            # это уезжало по scp под подписью «секреты исключены».
-            for abs_path, rel in walk_files(src):
-                base = os.path.basename(abs_path)
-                if base in (".env", ".credentials.json") or base.endswith(".key"):
+    try:
+        with tarfile.open(tmp, "w:gz") as tar:
+            for key, src, why in ITEMS:
+                if not os.path.exists(src):
                     continue
-                raw = open(abs_path, "rb").read()
-                try:
-                    text = raw.decode("utf-8")
-                except UnicodeDecodeError:
-                    pass          # двоичное не чистим и не читаем
-                else:
-                    text, hits = scrub(text)
-                    raw = text.encode("utf-8")
-                    cleaned += hits
-                info = tarfile.TarInfo(
-                    os.path.join("mila", key, rel) if rel
-                    else os.path.join("mila", key))
-                info.size = len(raw)
-                info.mode = 0o600
-                info.mtime = int(os.path.getmtime(abs_path))
-                tar.addfile(info, io.BytesIO(raw))
-            manifest["items"].append({"key": key, "source": src,
-                                      "bytes": path_size(src), "why": why})
-            added += 1
 
-        manifest["secrets_removed"] = cleaned
-        info = tarfile.TarInfo("mila/MANIFEST.json")
-        blob = json.dumps(manifest, ensure_ascii=False, indent=1).encode()
-        info.size = len(blob)
-        tar.addfile(info, io.BytesIO(blob))
+                # Каждый файл — через вычищенный поток, и одиночный, и лежащий в
+                # глубине каталога. Исключить по имени мало: ключ модели штатно
+                # лежит внутри settings.json, ключ, присланный клиентом, — внутри
+                # журнала, а переписанный руками — внутри карточки чата. Раньше всё
+                # это уезжало по scp под подписью «секреты исключены».
+                for abs_path, rel in walk_files(src):
+                    base = os.path.basename(abs_path)
+                    if base in (".env", ".credentials.json") or base.endswith(".key"):
+                        continue
+                    raw = open(abs_path, "rb").read()
+                    try:
+                        text = raw.decode("utf-8")
+                    except UnicodeDecodeError:
+                        pass          # двоичное не чистим и не читаем
+                    else:
+                        text, hits = scrub(text)
+                        raw = text.encode("utf-8")
+                        cleaned += hits
+                    info = tarfile.TarInfo(
+                        os.path.join("mila", key, rel) if rel
+                        else os.path.join("mila", key))
+                    info.size = len(raw)
+                    info.mode = 0o600
+                    info.mtime = int(os.path.getmtime(abs_path))
+                    tar.addfile(info, io.BytesIO(raw))
+                manifest["items"].append({"key": key, "source": src,
+                                          "bytes": path_size(src), "why": why})
+                added += 1
+
+            manifest["secrets_removed"] = cleaned
+            info = tarfile.TarInfo("mila/MANIFEST.json")
+            blob = json.dumps(manifest, ensure_ascii=False, indent=1).encode()
+            info.size = len(blob)
+            tar.addfile(info, io.BytesIO(blob))
+    except OSError as e:   # диск кончился посреди записи — недописанный архив не оставляю
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        print("🔴 копия не записана: %s — недописанный архив удалён" % e, file=sys.stderr)
+        return 1
 
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
