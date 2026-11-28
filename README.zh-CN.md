@@ -1,26 +1,54 @@
-# Mila Agent
+<p align="center">
+  <a href="https://milaagent.com"><img src="assets/readme/hero.png" alt="Mila Agent —— 面向成长型团队的开源 AI 智能体" width="830"></a>
+</p>
 
-**面向 Telegram 的开源商业智能体。使用你自己的 Claude 订阅运行，记得住你的业务。发送守卫拦下意外泄露；对外操作经由同意代理（目前覆盖发布）。**
+<h1 align="center">Mila Agent</h1>
 
-*Warm by design.*
+<p align="center"><b>面向成长型团队的开源 AI 智能体。</b><br>
+Mila 像团队成员一样工作：你在团队群里给她一个任务，她会做到底，遇到重要的事先问你。<br>
+她分配任务、跟踪轮到谁，并给负责人早上的计划和晚上的总结。</p>
 
-**[请帮我配置 Mila →（英文）](https://www.skool.com/mila-academy-life-with-ai-4888/about)** · **[我是开发者：自己安装 ↓](#快速开始)**
+<p align="center">
+  <a href="#快速开始"><b>▶ 自己安装</b></a> &nbsp;·&nbsp;
+  <a href="https://t.me/mila_gpt_bot?start=diag_site_en"><b>和 Mila 聊聊（英文）</b></a> &nbsp;·&nbsp;
+  <a href="https://milaagent.com"><b>milaagent.com</b></a>
+</p>
 
-[English](README.md) · **中文** · [Русский](README.ru.md) · [Oʻzbekcha](README.uz.md)
+<p align="center">
+  <a href="https://github.com/shakhruz/mila-agent/tags"><img src="https://img.shields.io/github/v/tag/shakhruz/mila-agent?sort=semver&label=version" alt="Latest version"></a>
+  <a href="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml"><img src="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
+</p>
 
-<p align="center"><a href="https://www.skool.com/mila-academy-life-with-ai-4888/about"><img src="assets/readme/academy.png" alt="Mila Academy，免费加入：7 天拥有你自己的 AI 智能体——免费图书，每天一节短课（英文）" width="720"></a></p>
+<p align="center"><a href="README.md">English</a> · <b>中文</b> · <a href="README.ru.md">Русский</a> · <a href="README.uz.md">Oʻzbekcha</a></p>
 
-[![tests](https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml) [![Latest version](https://img.shields.io/github/v/tag/shakhruz/mila-agent?sort=semver&label=version)](https://github.com/shakhruz/mila-agent/tags) [![License](https://img.shields.io/github/license/shakhruz/mila-agent)](LICENSE)
+---
 
-**[当前版本](https://github.com/shakhruz/mila-agent/releases/latest)** · [更新内容](CHANGELOG.md)
+## 为什么适合成长型团队
 
-Mila 是更大愿景的一部分 —— 阅读我们的宣言（英文）：[milagpt.io/en/manifest](https://milagpt.io/en/manifest/)
+团队变大之后，一切仍然要经过负责人：问题、审批、"帮忙看一眼"、带新人。Mila 接手其中的数字化部分。
 
-Mila 运行在你自己的 Claude 上，并遵守 Anthropic 的规则 —— [详情](#claude--遵守-anthropic-的规则)。
+## 今天已经能用
 
-- **记住你的业务** —— 每一位客户、每一次对话、每一个承诺；每天早上给你一份简短汇总。
-- **只用 Claude** —— 本仓库只运行在 Claude 上：你自己的 Claude 订阅（或你自己的 Anthropic API 密钥）为你本人服务，由你本人登录；给你的机器人写信的人，由密钥所有者付费的 Anthropic API 密钥服务。使用其他模型的访客通道只在托管版中提供。
-- **重要操作先问你** —— 发送守卫会拦下把一段对话带进另一段对话、或发往你没有连接的聊天的消息；用你的机器人群发、超出限额的花费都要你点 ✅，已连接聊天里的普通回复不经审批；每一次这样的操作都会记录在日志里；你的文件保存在你自己的主目录（home 文件夹）里，对话内容只会发送给你选定的模型服务商。
+- **共同所有人。** 一个业务可以有多位所有人；审批卡片会发给所有人，第一个点的人做决定。
+- **群聊里的团队。** 负责人按 Telegram id 把人加进来；每个群单独设置模式——Mila 主持聊天、被 @ 时回答，或只旁观。陌生人最多从一条没有工具的独立通道得到简短回复。
+- **对具体文本的审批。** 任何以你名义发出或要花钱的事，都要等你对这段文本点一下"同意"；每一步都记在审批日志里。
+- **承诺台账。** 每个任务和承诺都连同证据记录下来；"完成"必须有证据。
+- **负责人的今日看板。** 早上的计划、谁在等谁、晚上的总结——在负责人的私聊里。
+- **在你自己的服务器上。** Docker 镜像：会话、密钥和 Telegram 接收端在不同的用户下运行（[隔离](docs/ISOLATION.md)）；代码采用 Apache-2.0。
+- **按规则使用 Claude。** 一个 Claude 订阅登录只属于一个人（[安全](SECURITY.md)）；团队请使用你自己的 Anthropic API 密钥。
+
+## 路线图
+
+口号是我们的方向。团队相关的下一步：
+
+- 🔜 角色——所有人、管理员、成员、观察者——以及谁审批什么
+- 🔜 电脑上的 Mila 网页聊天，凭邀请登录
+- 🔜 负责人面板：人和 AI 智能体、任务、待审批事项、简单的数据
+- 🔜 有执行人（人或智能体）、期限和状态的任务
+- 🔜 带访问规则的团队记忆，与每个人的私人记忆并存
+- 🔜 新成员入职：邀请、角色、介绍、清单
+- 🔜 桌面应用：一键启动和登录
 
 ## 快速开始
 

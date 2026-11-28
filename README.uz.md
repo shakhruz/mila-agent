@@ -1,30 +1,54 @@
-# Mila Agent
+<p align="center">
+  <a href="https://milaagent.com"><img src="assets/readme/hero.png" alt="Mila Agent — o‘sayotgan jamoalar uchun ochiq kodli AI-agent" width="830"></a>
+</p>
 
-**Telegram uchun ochiq kodli biznes-agent. Sizning Claude obunangizda ishlaydi, biznesingizni eslab qoladi. Yuborish qo‘riqchisi tasodifiy sizib chiqishni to‘xtatadi; tashqariga harakatlar rozilik proksi orqali o‘tadi (hozircha — nashrlar).**
+<h1 align="center">Mila Agent</h1>
 
-*Iliqlik uchun yaratilgan.*
+<p align="center"><b>O‘sayotgan jamoalar uchun ochiq kodli AI-agent.</b><br>
+Mila jamoa a’zosidek ishlaydi: ish chatida unga vazifa berasiz, u oxirigacha yetkazadi va muhim ishdan oldin so‘raydi.<br>
+Vazifalarni taqsimlaydi, kimning navbati ekanini kuzatadi, rahbarga ertalabki reja va kechki yakunni beradi.</p>
 
-**[Milani menga sozlab bering →](https://t.me/mila_gpt_bot)** · **[Men dasturchiman: o‘zim o‘rnataman ↓](#tez-boshlash)**
+<p align="center">
+  <a href="#tez-boshlash"><b>▶ O‘zim o‘rnataman</b></a> &nbsp;·&nbsp;
+  <a href="https://t.me/mila_gpt_bot?start=diag_site_uz"><b>Mila bilan gaplashish</b></a> &nbsp;·&nbsp;
+  <a href="https://milaagent.com"><b>milaagent.com</b></a>
+</p>
 
-[![tests](https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml) [![Latest version](https://img.shields.io/github/v/tag/shakhruz/mila-agent?sort=semver&label=version)](https://github.com/shakhruz/mila-agent/tags) [![License](https://img.shields.io/github/license/shakhruz/mila-agent)](LICENSE)
+<p align="center">
+  <a href="https://github.com/shakhruz/mila-agent/tags"><img src="https://img.shields.io/github/v/tag/shakhruz/mila-agent?sort=semver&label=version" alt="Latest version"></a>
+  <a href="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml"><img src="https://github.com/shakhruz/mila-agent/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
+</p>
 
-[English](README.md) · [中文](README.zh-CN.md) · [Русский](README.ru.md) · **Oʻzbekcha**
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ru.md">Русский</a> · <b>Oʻzbekcha</b></p>
 
-<p align="center"><a href="https://www.skool.com/mila-academy-life-with-ai-4888/about"><img src="assets/readme/academy.png" alt="Mila Academy, kirish bepul: 7 kunda o‘z AI-agentingiz — bepul kitob va kuniga bitta qisqa dars (ingliz tilida)" width="720"></a></p>
+---
 
-**[Joriy chiqish](https://github.com/shakhruz/mila-agent/releases/latest)** · [nima yangi](CHANGELOG.md)
+## Nega o‘sayotgan jamoalarga
 
-Mila — kattaroq narsaning bir qismi. Manifestimizni o‘qing (rus va ingliz tillarida): [milagpt.io/manifest](https://milagpt.io/manifest/) · [English](https://milagpt.io/en/manifest/)
+Jamoa o‘sganda hamma narsa baribir rahbar orqali o‘tadi: savollar, kelishuvlar, «tez ko‘rib bering», yangi odamni ishga kiritish. Mila bu ishning raqamli qismini o‘z zimmasiga oladi.
 
-Mila — biznesingiz uchun hamkasb: Telegramda siz va jamoangiz bilan ishlaydi, va’dalaringizni eslab qoladi, har bir suhbatni yodda tutadi, postlar yozadi, uchrashuvlarni eslatadi va har tong nima «yonayotganini» aytadi. U bilan telefoningizdan — matn yoki ovoz orqali, xuddi jamoangizdagi odam bilan gaplashgandek gaplashasiz.
+## Bugun nima ishlaydi
 
-Mila sizning Claude’ingizda va Anthropic qoidalari bo‘yicha ishlaydi — [batafsil](#claude--anthropic-qoidalari-boyicha).
+- **Hammuassislar.** Biznesning bir nechta egasi bo‘lishi mumkin; kelishuv kartochkasi hammasiga boradi, birinchi bosgan hal qiladi.
+- **Guruh chatidagi jamoa.** Rahbar odamlarni Telegram id bo‘yicha qo‘shadi; rejim har bir chat uchun belgilanadi — Mila chatni olib boradi, eslatilganda javob beradi yoki faqat kuzatadi. Begonalarga — ko‘pi bilan asboblarsiz alohida yo‘lakdan qisqa javob.
+- **Aniq matnga kelishuv.** Sizning nomingizdan ketadigan yoki pul sarflaydigan har bir narsa shu matnga bitta «ha» bosishni kutadi; har bir qadam kelishuvlar jurnalida.
+- **Va’dalar jurnali.** Har bir vazifa va va’da dalili bilan yoziladi; «bajarildi» — faqat isbot bilan.
+- **Rahbarning kun pulti.** Ertalabki reja, kim kimni kutyapti, kechki yakun — rahbarning shaxsiy chatida.
+- **O‘z serveringizda.** Docker obrazi: sessiya, kalitlar va Telegram qabul qiluvchisi — alohida foydalanuvchilar ostida ([izolyatsiya](docs/ISOLATION.md)); kod Apache-2.0 ostida.
+- **Qoidalar bo‘yicha Claude.** Bitta Claude obunasiga kirish bitta odamga tegishli ([xavfsizlik](SECURITY.md)); jamoa uchun — o‘z Anthropic API kalitingiz.
 
-- **Raqamli xodim, universal agent emas.** Mijoz suhbatlari, va’dalar va vazifalar, egasining «ha»si uchun kartochkalar, haftalik ritm, xarajat limitlari.
-- **Telegramda yashaydi.** Yangi ilova o‘rnatish shart emas.
-- **Faqat Claude.** Bu repozitoriy faqat Claude’da ishlaydi: o‘zingizning Claude obunangiz (yoki o‘z Anthropic API kalitingiz) — siz uchun, unga o‘zingiz kirasiz; botingizga yozganlarga — egasi hisobidan Anthropic API kaliti. Boshqa modellardagi mehmon konturi faqat bulutli versiyada bor. Fayllaringiz o‘z uy papkangizda qoladi; suhbatlar faqat siz tanlagan model provayderlariga boradi; Mila 100% sizniki.
-- **Katta qadamlardan oldin so‘raydi.** Yuborish qo‘riqchisi bir suhbatni boshqasiga o‘tkazadigan va siz ulamagan chatga ketadigan xabarni to‘xtatadi; botingizdan xabarnoma va limitdan ortiq xarajat — sizning ✅ bilan. Ulangan chatlardagi oddiy javoblar tekshirilmaydi.
-- **Ochiq yadro, Apache-2.0.**
+## Reja
+
+Shior — bu yo‘nalish. Jamoalar uchun keyingisi:
+
+- 🔜 Rollar — ega, administrator, a’zo, kuzatuvchi — va kim nimani tasdiqlaydi
+- 🔜 Kompyuterda Mila bilan veb-chat, taklif bo‘yicha kirish
+- 🔜 Rahbar paneli: odamlar va AI-agentlar, vazifalar, kutayotgan kelishuvlar, oddiy raqamlar
+- 🔜 Ijrochisi (odam yoki agent), muddati va holati bor vazifalar
+- 🔜 Kirish qoidalari bilan jamoa xotirasi — har kimning shaxsiy xotirasi yonida
+- 🔜 Yangi a’zoni ishga kiritish: taklif, rol, tanishuv, chek-list
+- 🔜 Kompyuter ilovasi: bir bosishda ishga tushirish va kirish
 
 ## Mijozingiz tilida gapiradi
 

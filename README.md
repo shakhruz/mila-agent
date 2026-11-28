@@ -1,16 +1,17 @@
 <p align="center">
-  <a href="https://milaagent.com"><img src="assets/readme/hero.png" alt="Your own AI employee on Telegram. Mila Agent: she works in your chats, remembers every promise and sums up your day each morning. Free, open source, about 5 minutes to set up." width="830"></a>
+  <a href="https://milaagent.com"><img src="assets/readme/hero.png" alt="Mila Agent — open-source AI agent for growing teams" width="830"></a>
 </p>
 
 <h1 align="center">Mila Agent</h1>
 
-<p align="center"><b>Mila is an AI employee that lives in your Telegram.</b><br>
-She works in the chats you connect, remembers every promise, and sends you one short summary each morning.<br>
-Free, open source, about 5 minutes to set up.</p>
+<p align="center"><b>Open-source AI agent for growing teams.</b><br>
+Mila works like a team member: you give her a task in the team chat, she carries it to the end and asks before anything important.<br>
+She hands out tasks, keeps track of whose turn it is, and gives the leader a morning plan and an evening summary.</p>
 
 <p align="center">
   <a href="#quick-start"><b>▶ Install it yourself</b></a> &nbsp;·&nbsp;
-  <a href="https://www.skool.com/mila-academy-life-with-ai-4888/about"><b>Want it set up for you? → Mila Academy</b></a>
+  <a href="https://t.me/mila_gpt_bot?start=diag_site_en"><b>Talk to Mila</b></a> &nbsp;·&nbsp;
+  <a href="https://milaagent.com"><b>milaagent.com</b></a>
 </p>
 
 <p align="center">
@@ -18,9 +19,7 @@ Free, open source, about 5 minutes to set up.</p>
   <a href="docs/THREAT-MODEL.md"><b>Threat model</b></a> ·
   <a href="docs/README.md"><b>Docs</b></a> ·
   <a href="https://github.com/shakhruz/mila-agent/discussions"><b>Community</b></a> ·
-  <a href="https://milaagent.com">milaagent.com</a> ·
-  <a href="https://mila.market">Mila Market</a> ·
-  <a href="https://www.skool.com/mila-academy-life-with-ai-4888/about">Mila Academy</a>
+  <a href="https://milaagent.com">milaagent.com</a>
 </p>
 
 <p align="center">
@@ -31,9 +30,33 @@ Free, open source, about 5 minutes to set up.</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">中文</a> · <a href="README.ru.md">Русский</a> · <a href="README.uz.md">Oʻzbekcha</a></p>
 
-<p align="center"><a href="https://www.skool.com/mila-academy-life-with-ai-4888/about"><img src="assets/readme/academy.png" alt="Mila Academy, free to join: your own AI agent in 7 days — a free book and one short lesson a day" width="720"></a></p>
-
 ---
+
+## Why growing teams
+
+When a team grows, everything still runs through the leader: questions, approvals, "quick checks", onboarding the new person. Mila takes the digital part of that work.
+
+## Works today
+
+- **Co-owners.** A business can have several owners; an approval card goes to all of them, and the first to press decides.
+- **The team in a group chat.** The leader lets people in by their Telegram id; the group's mode is set per chat — Mila runs the chat, answers when mentioned, or only observes. Strangers get at most a short answer from a separate lane without tools.
+- **Approvals on the exact text.** Anything that goes out in your name or costs money waits for a one-tap "yes" on that exact text; every step is in the consent journal.
+- **A ledger of promises.** Every task and promise is written down with its evidence; "done" only with proof.
+- **A day board for the leader.** The morning plan, who is waiting for whom, and the evening summary — in the leader's private chat.
+- **On your own server.** A Docker image with the session, the keys and the Telegram receiver under separate users ([isolation](docs/ISOLATION.md)); the code is Apache-2.0.
+- **Claude, by the rules.** One Claude subscription login belongs to one person ([security](SECURITY.md)); for a team, use your own Anthropic API key.
+
+## Roadmap
+
+The slogan is where we are going. Next for teams:
+
+- 🔜 Roles — owner, admin, member, viewer — and who approves what
+- 🔜 Web chat with Mila on the desktop, sign-in by invitation
+- 🔜 Leader panel: people and AI agents, tasks, approvals waiting, simple numbers
+- 🔜 Tasks with an assignee (a person or an agent), a due date and a status
+- 🔜 Team memory with access rules, next to each person's private memory
+- 🔜 Onboarding a new team member: invitation, role, introduction, checklist
+- 🔜 Desktop app: start and sign in with one click
 
 ## Quick start
 
