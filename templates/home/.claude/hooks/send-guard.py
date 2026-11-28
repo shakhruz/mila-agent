@@ -478,6 +478,17 @@ def _nm_parts(work, chat, is_part):
         with open(f, "w", encoding="utf-8") as fh: json.dump(w, fh)
 
 
+# Вопрос Штурмана «открыть чат?» уходит хозяину ровно своим шаблоном: его «да» засчитывается только ответом на сообщение с
+# этим точным текстом (skills/shturman: open_question / allow). Две строки «Мой ход / Ваш ход» в конце сломали бы сверку.
+# Исключение узкое: только личка хозяина, без кнопок и файлов, текст целиком — шаблон, имя чата без переводов строк.
+SHTURMAN_OPEN = re.compile(r"Открыть Штурману (?:личный чат|закрытая группа|чат) «[^«»\n]{1,256}»\? Ответьте «да» на это сообщение\. ⟦open:-?[0-9]{1,20}⟧")
+
+
+def _shturman_question(c, body, a):
+    return bool(owner) and c == owner and not a.get("buttons") and not a.get("files") \
+        and bool(SHTURMAN_OPEN.fullmatch((body or "").strip())) and (body or "") == (body or "").strip()
+
+
 def _nm_ours(c):
     """«Мой ход / Ваш ход» is the working language with the owner (owner's word 15.11.2026: with clients and guests the two labels
     sound mechanical; 22.11.2026: required only in the owner's private chat). A work group keeps the rule only when the home names
@@ -492,7 +503,9 @@ def _nm_ours(c):
 if tool.endswith("__reply"):
     _nm_work = os.path.expanduser(os.environ.get("MILA_WORK") or "~/work")
     try:
-        if _nm_ours(chat_id):
+        if _shturman_question(chat_id, _body, args):
+            pass                    # точный шаблон вопроса Штурмана хозяину — без двух строк (остальные проверки выше уже прошли)
+        elif _nm_ours(chat_id):
             _nm_res = next_move(_body, args, _nm_work)
             _nm_parts(_nm_work, chat_id, _nm_res is None)
             why += _nm_res or []
