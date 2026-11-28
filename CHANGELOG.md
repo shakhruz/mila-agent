@@ -1,6 +1,6 @@
 # CHANGELOG · Mila
 
-## Unreleased — people are written to through my Telegram tools, not past them
+## v1.7.15 · 28.11 — safety guards that do not fall away; a promise with a time only on a schedule, in any chat; people are written to through my Telegram tools
 
 - Хуки ядра — один список. `release.json → guards` теперь кормит и шаблон рождения, и обновление, и `tools/hooks_sync.py --guards` (он вызывает тот же код: `update.py guards`). Обновление само подключает недостающие хуки ядра в `settings.json` дома — только дописывает, свои хуки дома и их порядок не трогает, бэкап и строка в плане. Сторожа безопасности (отправка, тайна, личные данные) и запреты на места ключей (`deny_required`) возвращаются, даже если их сняли, — план говорит «верну снятого»; остальное, снятое хозяином, остаётся снятым. Установщик регистрировал сторожа тайны без WebFetch и Monitor — выровнено, и тест сверяет установщик со списком.
 
@@ -32,11 +32,15 @@
 <details><summary>In Russian (read by the updater of installed Milas)</summary>
 
 **Для хозяина**
+- Обязательные сторожа безопасности — отправки, тайны и маски личных данных — больше не пропадают молча: если обновление или чужая правка их сняли или сломали, при старте сессии я ставлю их обратно из релизной копии, а если вернуть не удалось — инструменты этой зоны останавливаются, и я говорю вам, что нужна починка («mila update»).
+- Обещание со временем («пришлю в 09:00») я даю только когда задача на это время стоит в Планировщике — теперь в любом чате, а не только в вашей личке.
 - Людям я пишу только своими инструментами Telegram, где работают фильтры отправки. Команда или адрес, который зовёт Telegram Bot API напрямую, получает отказ и строку в журнале. Это страховка от случайного обхода, а не стена: намеренный обход она не остановит.
 
 </details>
 
 **For the owner**
+- The required safety guards — sending, secrets and the personal-data mask — no longer fall away in silence: if an update or someone's edit removed or broke one, I put it back from the release copy when the session starts; if that fails, the tools of its zone stop and I tell you a repair is needed («mila update»).
+- A promise with a time («I'll send it at 09:00») I give only when a task for that time stands in the Scheduler — now in any chat, not only in your private chat.
 - I write to people only through my Telegram tools, where the sending filters work. A command or an address that calls the Telegram Bot API directly is refused and leaves a line in the journal. This guards against an accidental bypass; it is not a wall and does not stop a deliberate one.
 
 ## v1.7.14 · 14.11 — a start that no longer slips; the account's email stays home; pages of memory by day, week and month; a skill saved only by your press
