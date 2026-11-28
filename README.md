@@ -48,7 +48,7 @@ When a team grows, everything still runs through the leader: questions, approval
 
 ## Two editions
 
-- **Mila Agent** — the open core, Apache-2.0, here. Out of the box for every team: Overview (numbers, goals, the team) ·
+- **Mila Agent** — the open core, Apache-2.0, here. The open core will include, for every team (what works now is under «Works today», the status of each part is in the roadmap): Overview (numbers, goals, the team) ·
   Journal (who, what, when, with evidence) · Decisions (questions with options, «yes» in one tap) · Assignments and control ·
   Clients (cards, a pipeline, payments — basic) · Weekly reports · Team and rights (roles, who may do what without a «yes») ·
   Chat with Mila and launching processes (actions as buttons in the chat, no forms).

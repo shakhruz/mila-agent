@@ -48,7 +48,7 @@ Jamoa o‘sganda hamma narsa baribir rahbar orqali o‘tadi: savollar, kelishuvl
 
 ## Ikki tahrir
 
-- **Mila Agent** — ochiq yadro, Apache-2.0, shu yerda. Har bir jamoa uchun tayyor: Umumiy ko‘rinish (raqamlar, maqsadlar,
+- **Mila Agent** — ochiq yadro, Apache-2.0, shu yerda. Ochiq yadroda har bir jamoa uchun bo‘ladi (hozir ishlaydigani — «Bugun nima ishlaydi» bo‘limida, har bir qismning holati — rejada): Umumiy ko‘rinish (raqamlar, maqsadlar,
   jamoa) · Jurnal (kim, nima, qachon, dalil bilan) · Qarorlar (variantli savollar, bir bosishda «ha») · Topshiriqlar va
   nazorat · Mijozlar (kartochkalar, voronka, to‘lovlar — asosiy) · Hafta hisobotlari · Jamoa va huquqlar · Mila bilan chat
   va jarayonlarni ishga tushirish (harakatlar — chatdagi tugmalar, shakllarsiz).
