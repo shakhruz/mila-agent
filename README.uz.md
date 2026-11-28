@@ -46,19 +46,30 @@ Jamoa o‘sganda hamma narsa baribir rahbar orqali o‘tadi: savollar, kelishuvl
 - **O‘z serveringizda.** Docker obrazi: sessiya, kalitlar va Telegram qabul qiluvchisi — alohida foydalanuvchilar ostida ([izolyatsiya](docs/ISOLATION.md)); kod Apache-2.0 ostida.
 - **Qoidalar bo‘yicha Claude.** Bitta Claude obunasiga kirish bitta odamga tegishli ([xavfsizlik](SECURITY.md)); jamoa uchun — o‘z Anthropic API kalitingiz.
 
+## Ikki tahrir
+
+- **Mila Agent** — ochiq yadro, Apache-2.0, shu yerda. Har bir jamoa uchun tayyor: Umumiy ko‘rinish (raqamlar, maqsadlar,
+  jamoa) · Jurnal (kim, nima, qachon, dalil bilan) · Qarorlar (variantli savollar, bir bosishda «ha») · Topshiriqlar va
+  nazorat · Mijozlar (kartochkalar, voronka, to‘lovlar — asosiy) · Hafta hisobotlari · Jamoa va huquqlar · Mila bilan chat
+  va jarayonlarni ishga tushirish (harakatlar — chatdagi tugmalar, shakllarsiz).
+- **Mila Enterprise** — kompaniyalar uchun buyurtma asosida: buxgalteriya, ombor, loyihalar, soha modullari, tashqi CRM
+  va hisob tizimlari bilan bog‘lanish, SSO, mijoz ishiga mos modullar va joriy etishning o‘zi.
+
 ## Reja
 
-Shior — bu yo‘nalish, va biz hammasini quryapmiz. Bugungi holat:
+Yadro modullari tartibi CTO bilan kelishilgan. Bugungi holat:
 
-1. **Foydalanuvchilar va rollar** — ega, administrator, a’zo, kuzatuvchi, va kim nimani tasdiqlaydi — *keyingisi*
-2. **Veb-chat** — kompyuterda Mila bilan, taklif bo‘yicha kirish — *ishlanmoqda*
-3. **Rahbar paneli** — jamoa, vazifalar, kutayotgan kelishuvlar, asosiy raqamlar — *keyingisi*
-4. **Ijrochisi bor vazifalar** — odam yoki AI-agent, muddat va holat — *keyingisi*
-5. **Jamoa xotirasi** — kirish qoidalari bilan umumiy bilimlar, har kimning shaxsiy xotirasi yonida — *keyingisi*
-6. **Yangi a’zoni ishga kiritish** — taklif, rol, tanishuv, chek-list — *keyingisi*
-7. **Harakatlar jurnali va «jamoa uchun» o‘rnatish** — kim nima qildi, jamoaga mo‘ljallangan server o‘rnatish — *keyingisi*
+1. **Jamoa xotirasi** — har bir chat uchun kontekst va kartochka, tarixni kartochkaga siqish, har kimning seyfi — *ishlanmoqda*
+2. **Chat bo‘yicha xarajat hisobi** — har bir yurish: chat, model, tokenlar, narx — *ishlanmoqda*
+3. **Yagona kirish va veb-chat** — ilova va veb-chat uchun bitta hisob — *ishlanmoqda*
+4. **Qarorlar** — variantli savollar, bir bosishda «ha» — *bugun ishlaydi* Telegramda; panel ko‘rinishi — keyingisi
+5. **Topshiriqlar** — ijrochi (odam yoki AI-agent), muddat va holat bilan — *qisman bugun*; ijrochilar — keyingisi
+6. **Jurnal** — kim nima qildi, dalil bilan — *qisman bugun*; yagona ko‘rinish — keyingisi
+7. **Mijozlar** — kartochkalar, voronka, to‘lovlar — *keyingisi*
+8. **Umumiy ko‘rinish va hisobotlar** — *qisman bugun* (kun pulti); qolgani — keyingisi
+9. **Jamoa va huquqlar** — ega, administrator, a’zo, kuzatuvchi — *keyingisi*
+10. **Yangi a’zoni ishga kiritish** — taklif, rol, tanishuv, chek-list — *keyingisi*
 
-Pullik, ochiq yadro ustida: kengaytirilgan panellar, SSO, CRM va HR integratsiyalari.
 Keyinroq: kompyuter ilovasi — bir bosishda ishga tushirish va kirish.
 
 ## Mijozingiz tilida gapiradi

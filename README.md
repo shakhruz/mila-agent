@@ -46,19 +46,30 @@ When a team grows, everything still runs through the leader: questions, approval
 - **On your own server.** A Docker image with the session, the keys and the Telegram receiver under separate users ([isolation](docs/ISOLATION.md)); the code is Apache-2.0.
 - **Claude, by the rules.** One Claude subscription login belongs to one person ([security](SECURITY.md)); for a team, use your own Anthropic API key.
 
+## Two editions
+
+- **Mila Agent** — the open core, Apache-2.0, here. Out of the box for every team: Overview (numbers, goals, the team) ·
+  Journal (who, what, when, with evidence) · Decisions (questions with options, «yes» in one tap) · Assignments and control ·
+  Clients (cards, a pipeline, payments — basic) · Weekly reports · Team and rights (roles, who may do what without a «yes») ·
+  Chat with Mila and launching processes (actions as buttons in the chat, no forms).
+- **Mila Enterprise** — made to order for companies: accounting, warehouse, projects, industry modules, links to external
+  CRM and accounting systems, SSO, modules built for the client's business, and the rollout itself.
+
 ## Roadmap
 
-The slogan is where we are going, and we are building all of it. Status as of today:
+The order of the core modules, agreed with our CTO. Status as of today:
 
-1. **Users and roles** — owner, admin, member, viewer, and who approves what — *next*
-2. **Web chat** with Mila on the desktop, sign-in by invitation — *in progress*
-3. **Leader panel** — the team, tasks, approvals waiting, key numbers — *next*
-4. **Tasks with an assignee** — a person or an AI agent, a due date and a status — *next*
-5. **Team memory** — shared knowledge with access rules, next to each person's private memory — *next*
-6. **Onboarding a new member** — invitation, role, introduction, checklist — *next*
-7. **Action log and a team install** — who did what, and a server setup made for a team — *next*
+1. **Team memory** — a context and a card for every chat, history folded into the card, a safe per person — *in progress* (first working version: each chat in its own short session, thousands of tokens a turn instead of millions)
+2. **Cost per chat** — every turn: chat, model, tokens, price — *in progress*
+3. **Single sign-on and web chat** — one account for the desktop app and the web chat — *in progress*
+4. **Decisions** — questions with options, «yes» in one tap — *works today* in Telegram (decision cards and approvals); a panel view is next
+5. **Assignments** — with an assignee (a person or an AI agent), a due date and a status — *partly today* (a ledger of promises); assignees are next
+6. **Journal** — who did what, with evidence — *partly today* (journals of deeds and approvals); one view is next
+7. **Clients** — cards, a pipeline, payments — *next*
+8. **Overview and reports** — numbers, goals, weekly reports — *partly today* (the day board); the rest is next
+9. **Team and rights** — owner, admin, member, viewer, and who approves what — *next*
+10. **Onboarding a new member** — invitation, role, introduction, checklist — *next*
 
-Paid, on top of the open core: advanced dashboards, SSO, CRM and HR integrations.
 Later: a desktop app — start and sign in with one click.
 
 ## Quick start
