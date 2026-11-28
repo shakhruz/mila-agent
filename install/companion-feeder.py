@@ -356,6 +356,29 @@ def _own_username():
     return name
 
 
+# Контекст по чату: чаты, которые ведёт маршрутизатор (своя короткая сессия на ход), основной сессии не подаются —
+# иначе на одно сообщение ответили бы двое. Список — ключи «chats» в router.json маршрутизатора.
+ROUTED_FILE = os.environ.get("COMPANION_ROUTED_CHATS", os.path.expanduser("~/work/chats/router.json"))
+_routed_cache = {"mtime": None, "chats": frozenset()}
+
+
+def routed_chats(path=None):
+    """chat_id, которые ведёт маршрутизатор. Файла нет или он кривой — пусто (всё как прежде, ничего не теряется)."""
+    path = path or ROUTED_FILE
+    try:
+        mt = os.stat(path).st_mtime
+    except OSError:
+        return frozenset()
+    if _routed_cache["mtime"] != mt:
+        try:
+            chats = (json.load(open(path, encoding="utf-8")) or {}).get("chats") or {}
+            _routed_cache["chats"] = frozenset(str(c) for c in chats) if isinstance(chats, dict) else frozenset()
+        except (OSError, ValueError, AttributeError):
+            _routed_cache["chats"] = frozenset()
+        _routed_cache["mtime"] = mt
+    return _routed_cache["chats"]
+
+
 def gate_message(p, m, own=None, ours=None):
     """True — подать в сессию. Люди — всегда (как прежде); боты — только наши и адресованные."""
     user = (m.get("user") or "")
@@ -710,7 +733,9 @@ def main():
             if e and e.get("method") == "notifications/claude/channel":
                 p = e.get("params") or {}
                 m = p.get("meta") or {}
-                if gate_message(p, m):
+                if str(m.get("chat_id")) in routed_chats():
+                    log_once("routed-%s" % m.get("chat_id"), "routed chat=%s — ведёт маршрутизатор, основной сессии не подаю" % m.get("chat_id"), every=3600)
+                elif gate_message(p, m):
                     try:
                         _txt = envelope(p, m)
                         feed(_txt)
