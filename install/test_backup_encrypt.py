@@ -72,6 +72,33 @@ real_du = B.shutil.disk_usage
 B.shutil.disk_usage = lambda p: types.SimpleNamespace(free=need1 + d // 2)
 rc = run(encrypt_to=CERT); B.shutil.disk_usage = real_du
 check("места хватает на одну копию, а шифрование требует две — отказ «мало места»", rc == 1 and not files() and "мало места" in err(), err())
+# -stream: тот же DER, расшифровка даёт байт-в-байт тот же архив
+import hashlib
+for p in glob.glob(os.path.join(OUT, "*")): os.remove(p)
+calls = []
+real_run2 = B.subprocess.run
+def spy(cmd, **kw):
+    calls.append(list(cmd)); return real_run2(cmd, **kw)
+B.subprocess.run = spy
+keep_plain = {}
+real_encrypt = B.encrypt
+def enc_keep(path, cert):
+    keep_plain["sha"] = hashlib.sha256(open(path, "rb").read()).hexdigest(); return real_encrypt(path, cert)
+B.encrypt = enc_keep; rc = run(encrypt_to=CERT); B.encrypt = real_encrypt; B.subprocess.run = real_run2
+encf = [p for p in glob.glob(os.path.join(OUT, "*.cms"))]
+check("шифрование идёт с -stream (память не растёт с размером архива)", any(c[:3] == ["openssl", "cms", "-encrypt"] and "-stream" in c for c in calls), calls[:2])
+out2 = os.path.join(T, "back.tar.gz")
+r = subprocess.run([sys.executable, "-I", os.path.join(H, "backup.py"), "decrypt", "--file", encf[0], "--key", KEY, "--dest", out2], capture_output=True, text=True)
+check("stream-архив расшифровывается байт-в-байт в тот же архив", r.returncode == 0 and hashlib.sha256(open(out2, "rb").read()).hexdigest() == keep_plain.get("sha"), r.stderr)
+# status: открытые копии рядом с зашифрованными названы числом
+open(os.path.join(OUT, "mila-old-20261101-000000.tar.gz"), "wb").write(b"x")
+so = sys.stdout
+try:
+    sys.stdout = open(ERR, "w"); B.cmd_status(OUT, None)
+finally:
+    sys.stdout.close(); sys.stdout = so
+check("status: «открытых копий: 1», backup.py их не удаляет", "Открытых копий" in err() and ": 1" in err() and "не трогает" in err(), err())
+for p in glob.glob(os.path.join(OUT, "*")): os.remove(p)
 rc = run()
 check("контроль: без шифрования — обычный .tar.gz, как было", rc == 0 and files() and files()[0].endswith(".tar.gz"), files())
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

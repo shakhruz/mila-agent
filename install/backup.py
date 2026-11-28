@@ -271,6 +271,9 @@ def cmd_status(out_dir, target=None):
     when = datetime.fromtimestamp(mtime).strftime("%d.%m %H:%M")
     print("Архивы: %d, последний %s (%s, %s)"
           % (len(rows), name, human_size(size), when))
+    plain = [n for n, _s, _m in rows if n.endswith(".tar.gz")]
+    if plain and any(n.endswith(".tar.gz.cms") for n, _s, _m in rows):
+        print("🟡 Открытых копий (без шифрования, остались с прошлого): %d — backup.py их не трогает, удаляет их сам владелец." % len(plain))
     if age_h > 48:
         print("🔴 Последнему архиву %.0f часов. Всё, что случилось после, "
               "существует в одном экземпляре." % age_h)
@@ -323,13 +326,15 @@ def space_check(out_dir, items=None, disk_usage=None, copies=1):
 
 
 def encrypt(path, cert):
-    """Архив → path.cms (CMS, AES-256, открытым сертификатом клиента; закрытый ключ — только у клиента, не здесь).
+    """Архив → path.cms (CMS, AES-256-CBC, открытым сертификатом клиента; закрытый ключ — только у клиента, не здесь).
+    -stream: память не растёт с размером архива (без него openssl держит ~2× архива). CBC, а не GCM: openssl ниже 3.0
+    на машине клиента GCM в CMS не умеет. Расшифровка (decrypt) держит в памяти ~2,5× архива — для пробы восстановления.
     Открытый архив удаляется. Сбой — зашифрованный недописанный удалён, открытый тоже: копию без шифрования
     не оставляю и не отправляю. → путь .cms или None."""
     out = path + ".cms"
     tmp = out + ".part"
     try:
-        r = subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes-256-cbc", "-outform", "DER",
+        r = subprocess.run(["openssl", "cms", "-encrypt", "-stream", "-binary", "-aes-256-cbc", "-outform", "DER",
                             "-in", path, "-out", tmp, cert], capture_output=True, text=True, timeout=3600)
         if r.returncode != 0 or not os.path.getsize(tmp):
             raise OSError((r.stderr or "openssl").strip().splitlines()[-1][:160] if r.stderr else "openssl")
