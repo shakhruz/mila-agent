@@ -15,7 +15,8 @@
   shturman.py draft <chat> --text «…» [--replace]            a draft in the input field — the owner sends it himself
   shturman.py draft-clear <chat> --by <owner id> --msg <bot>/<id> [--replace]
   shturman.py propose-open <chat>          the exact text of my question «open this chat?» — I send it to the owner as it is
-  shturman.py allow <chat> --by <owner id> --msg <bot>/<id>   the owner answered «да» to that very question → the chat is opened
+  shturman.py allow <chat> --by <owner id> [--msg <bot>/<id>]  the owner answered «да» to that very question → the chat is opened;
+                                           without --msg (Mila knows only the Bot API number) the «да» is looked up among his last messages to Mila's bot
   shturman.py disallow <chat>
 
 What is not in this code at all: sending, forwarding, deleting, editing what was sent, reactions, folders, joining or leaving,
@@ -313,6 +314,46 @@ async def owner_said(c, d, by, ref, what, question=None):
     return key
 
 
+SEARCH_LAST = 60             # сколько последних сообщений лички с ботом смотреть, когда номер «да» неизвестен
+SEARCH_OUT = 20              # … из них — не больше 20 исходящих хозяина
+
+
+async def owner_yes_search(c, d, by, what, question):
+    """«да» хозяина без номера: в личке пользователь↔бот у сторон свои номера сообщений, и номер из Bot API в аккаунте хозяина
+    не находится. Ищу сама среди последних исходящих хозяина в его личке с ботом Милы: ответ «да» (не старше 30 минут, не
+    использованный) на МОЁ сообщение с ровно этим текстом вопроса, которое не правили. Сессия не пишет от имени хозяина
+    (отправки в этом коде нет), поэтому его исходящее — его слово; текст вопроса несёт сам чат — «да» про другой чат не подходит."""
+    me = await c.get_me()
+    if not by or str(by) != str(me.id): die("%s — только с подтверждением хозяина: --by <его id>" % what)
+    bot = mila_bot(d)
+    if not bot: die("%s: имя бота Милы — в файле рядом с сессией (его пишет вход хозяина)" % what)
+    try: ent = await c.get_entity(bot)
+    except (ValueError, KeyError, TypeError): die("%s: личка хозяина с ботом Милы не найдена" % what)
+    if not ent.bot: die("%s: подтверждение хозяина — только в его личке с ботом Милы" % what)
+    used = {r.get("ref") for r in journal_rows(d)}
+    seen = 0
+    for msg in sorted(await c.get_messages(ent, limit=SEARCH_LAST) or [], key=lambda m: m.ts or 0, reverse=True):   # новые первыми, как бы ни отдал клиент
+        if not msg.out:
+            continue
+        seen += 1
+        if seen > SEARCH_OUT:
+            break
+        if not (clock() - WORD_TTL <= (msg.ts or 0) <= clock() + 60) or not msg.reply_to:
+            continue
+        if msg.text.strip().lower() not in YES:
+            continue
+        key = "%s/%s" % (ent.id, msg.id)
+        if key in used:
+            continue
+        try: prev = await c.get_messages(ent, ids=int(msg.reply_to))
+        except (ValueError, KeyError, TypeError): prev = None
+        if isinstance(prev, list): prev = prev[0] if prev else None
+        if not prev or prev.out or prev.edited or prev.text.strip() != question:
+            continue
+        return key
+    die("%s: в личке с Милой нет свежего (≤%d мин) «да» хозяина ответом на этот вопрос — пришлите вопрос из propose-open и дождитесь ответа" % (what, WORD_TTL // 60))
+
+
 def row(m):
     d = {"id": m.id, "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(m.ts)) if m.ts else None, "from": m.sender_id, "out": m.out, "text": m.text[:2000], "media": m.media}
     if m.reply_to: d["reply_to"] = m.reply_to
@@ -446,7 +487,10 @@ async def cmd_propose(c, d, a):
 async def cmd_allow(c, d, a):
     ent = await resolve(c, a.chat)
     if chat_class(ent) not in KIND_RU: die("этот чат читается и без списка (канал или открытая группа)")
-    key = await owner_said(c, d, a.by, a.msg, "открыть чат", question=open_question(ent))
+    if a.msg is not None:                                        # номер дан — проверяю его, как прежде
+        key = await owner_said(c, d, a.by, a.msg, "открыть чат", question=open_question(ent))
+    else:                                                        # номер из Bot API в аккаунте хозяина не совпадает — ищу сама
+        key = await owner_yes_search(c, d, a.by, "открыть чат", open_question(ent))
     lst = allowed_list(d); lst[str(ent.id)] = {"kind": chat_class(ent), "ref": key, "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(clock()))}
     save(d, "allowed.json", lst); journal(d, {"op": "allow", "chat_id": ent.id, "ref": key})
     print(json.dumps({"allowed": ent.id, "kind": chat_class(ent), "opened_total": len(lst)}))

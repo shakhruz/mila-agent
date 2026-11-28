@@ -246,6 +246,24 @@ try:
     os.rename(os.path.join(KEYS, "mila_bot"), os.path.join(KEYS, "mila_bot.off"))
     code, out, err = allow("11", ref="900/75"); chk("нет файла с именем бота — подтверждение не принимается, окружение не подменяет", code != 0 and "имя бота" in err and "11" not in S.allowed_list(KEYS), err)
     os.rename(os.path.join(KEYS, "mila_bot.off"), os.path.join(KEYS, "mila_bot"))
+    # без --msg: Мила знает только номер из Bot API, а в аккаунте хозяина у сообщения другой номер — ищу «да» сама
+    def allow_s(chat, by="1"):
+        tick(); return run("allow", chat, "--by", by)
+    code, out, err = allow_s("11"); chk("поиск: для чата 11 берётся «да» на точный вопрос (75), а не на вопрос с подменённым именем (73) и не на правленый (91)", code == 0 and S.allowed_list(KEYS)["11"]["ref"].endswith("/75"), err)
+    tick(); run("disallow", "11")
+    code, out, err = allow_s("10", by="2"); chk("поиск: --by не хозяин — отказ", code != 0 and "подтверждением хозяина" in err, err)
+    code, out, err = allow_s("10"); chk("поиск: все «да» на вопрос про чат 10 уже использованы — отказ", code != 0 and "нет свежего" in err, err)
+    MSGS[900] += [msg(95, Q10, ago=40), msg(96, "нет", out=True, ago=30, reply_to=95), msg(97, "да", out=True, ago=20, reply_to=95)]
+    code, out, err = allow_s("10"); chk("поиск: свежее «да» ответом ровно на вопрос про чат 10 — найдено (его «нет» рядом не мешает)", code == 0 and S.allowed_list(KEYS)["10"]["ref"].endswith("/97"), err)
+    code, out, err = allow_s("10"); chk("поиск: то же «да» второй раз — отказ", code != 0, err)
+    MSGS[900] += [msg(98, Q10, ago=30), msg(99, "да", out=True, ago=S.WORD_TTL + 60, reply_to=98)]
+    code, out, err = allow_s("10"); chk("поиск: «да» старше 30 минут — не берётся", code != 0, err)
+    MSGS[900] += [msg(100, Q10, ago=30, edit_date=when(25)), msg(101, "да", out=True, ago=20, reply_to=100)]
+    code, out, err = allow_s("10"); chk("поиск: «да» на вопрос, который правили после отправки, — не берётся", code != 0 and "нет свежего" in err, err)
+    MSGS[900] += [msg(102, Q10, out=True, ago=30), msg(103, "да", out=True, ago=20, reply_to=102)]
+    code, out, err = allow_s("10"); chk("поиск: «вопрос», написанный самим хозяином, — не мой, не берётся", code != 0 and "нет свежего" in err, err)
+    MSGS[900] += [msg(104, Q20, ago=50), msg(105, "да", out=True, ago=40, reply_to=104), msg(106, Q20, ago=20), msg(107, "да", out=True, ago=10, reply_to=106)]
+    code, out, err = allow_s("20"); chk("поиск: из двух свежих «да» берётся новое", code == 0 and S.allowed_list(KEYS)["20"]["ref"].endswith("/107"), err)
     tick(); code, out, err = run("disallow", "20"); chk("disallow: чат закрыт снова", code == 0 and "20" not in S.allowed_list(KEYS), err)
     tick(); code, out, err = run("last", "10"); chk("last: открытый личный чат — читается", code == 0 and "привет от друга" in out, err)
     tick(); code, out, err = run("inbox"); chk("inbox: открытый чат с непрочитанным — виден, чужой — числом", "Друг" in out and "Чужой" not in out, out)
