@@ -1,0 +1,1126 @@
+{
+"files": {
+"{claude}/hooks/backup.py": [
+"15592a49bea6f03c",
+"15c113446bd2014d",
+"3969b443a20f67b6",
+"3c53f6bc32502b48",
+"631969fc4b4948c7",
+"67dbf364c6624ad5",
+"86e7ff03dc6cee19",
+"aa5cadda8db9a43e",
+"d4b4f6b48e4df535",
+"daa16000e4a36af9"
+],
+"{claude}/hooks/baraban.py": [
+"04ce1450db214b85",
+"4e6f7d2c2aea2cc1",
+"59713c6baaf9189b",
+"737f4e463be82940",
+"92d9575f0aac7c73",
+"c0bc1b5229afd663",
+"c27c348ace4bb816",
+"c87b5e0a8bf7b976",
+"eee37f658609b48e"
+],
+"{claude}/hooks/birth.py": [
+"0294ae1735afa642",
+"27f991c75f17b351",
+"42c2179bbdbb447d",
+"803a4019f6edb9fc",
+"9d48c039588c70c5",
+"ca1e90b223f6e63b",
+"d3c5acfc53cdf0df",
+"f4b57cb10e7bfa01"
+],
+"{claude}/hooks/birth_relay.py": [
+"03e39278996ebdca",
+"af1e7b4bf3058357"
+],
+"{claude}/hooks/chat_locale.py": [
+"9fe3e5d9b8aac983"
+],
+"{claude}/hooks/chat_note.py": [
+"b48772065c1127bf"
+],
+"{claude}/hooks/chats_index.py": [
+"5df90ca5281acfa5"
+],
+"{claude}/hooks/claude_login.py": [
+"004d021a5dc8821a",
+"04b6af27b12a196f",
+"0509d1070667d9fe",
+"28ebdfd637b0adcb",
+"5b90e731e3ebc269",
+"8397114a724e02d2",
+"9475ffe32813e1b0",
+"af879592f0d1e1c5",
+"bb82857edb6baf92",
+"de7163d6dc96cc9d"
+],
+"{claude}/hooks/companion-feeder.py": [
+"06a7d4fa716c3c07",
+"106ed5d4dc083451",
+"149b32468a6125d8",
+"29f030bda180a75d",
+"3856770eddbf1e5b",
+"3e322ececdda5e8f",
+"4ba1fed244ddd6ac",
+"58ac80deb73e018d",
+"5a255fe002534471",
+"6a33d290455f0ff2",
+"8f074ebdd7f43da7",
+"9a1b829d05ed7553",
+"d43c72421fb12ebe",
+"e1b404d0f8f4eac8"
+],
+"{claude}/hooks/crons-keeper.py": [
+"49d1eae253e53d6a",
+"ad0dc774e2b172bd"
+],
+"{claude}/hooks/design_check.py": [
+"0c4623d1eac1110e"
+],
+"{claude}/hooks/doctor.py": [
+"288a045d6ddbf465",
+"2e83b87e4524b9e9",
+"43e4daaa9921e518",
+"4f318c0746482274",
+"5334275c17f61f06",
+"5e553d71c9e49201",
+"765c604618b4753e",
+"78536519efc8ccc6",
+"8482e0fe1b0b063a",
+"865117127bf8be29",
+"b0e073d722377951",
+"bf334428637c6325",
+"edb67b84f2741e16",
+"f04119d7288ebfba"
+],
+"{claude}/hooks/done-guard.py": [
+"177cf5778721a33d",
+"d5bef0e16712d3bf"
+],
+"{claude}/hooks/envelope.py": [
+"7f83c46ee6bbdece",
+"be56fbc29b5dcd6c"
+],
+"{claude}/hooks/hod-stream.py": [
+"4c3869ec83ce6d42",
+"9a76cb2d8469a102"
+],
+"{claude}/hooks/home_template.py": [
+"5aff27932413046b",
+"caec9fe7f2fd7817",
+"d864c6992cb4cf1e"
+],
+"{claude}/hooks/limit_watch.py": [
+"05b7d74c8cd6f4d1",
+"08ec0276276badef",
+"312c0442cee4f2d8",
+"47b0b83f83b64b85",
+"721bda6457611af3",
+"72a608dda95f10fe",
+"ba8650e98331c488",
+"bf54186c43ae08b8",
+"d1f6ff9f379eff64"
+],
+"{claude}/hooks/locales/en.json": [
+"1242050373e184c8",
+"19b9b10f86e6426e",
+"8d9d82f2ac09fb22",
+"b44f11ebb49898d9"
+],
+"{claude}/hooks/locales/ru.json": [
+"49b3e893be0a9215",
+"a0ac7050a6111e64",
+"b351bb983a23feb1",
+"d553e7aa7796f825"
+],
+"{claude}/hooks/locales/uz.json": [
+"47936724d5c4bc10",
+"8eddafd2c9390c1d",
+"af646fabd5fc8f6e",
+"e18e81fccd689159",
+"f8de9b6fef5807f3"
+],
+"{claude}/hooks/locales/zh.json": [
+"4c5520e5c69b018c",
+"7f3a3fa75a815de4",
+"958c300442c50c73",
+"95bd1759f50613b8",
+"abc2b06ee2cb1362"
+],
+"{claude}/hooks/mila-run-settings.json": [
+"484658d677a4e99b",
+"52282ec110d2456d",
+"6875d91b1afe7b16"
+],
+"{claude}/hooks/mila-run.py": [
+"1317a71931fe4d77",
+"152d7b9b19b2682f",
+"2a7400812cfb9995",
+"52ee0c6f583284bf",
+"548fea754e6d282c",
+"57c979bcf30289a7",
+"7432dfddce649573",
+"9cb53b4d5f7d750e",
+"a9fcedb71238c632",
+"e83a1f0aaeb88934"
+],
+"{claude}/hooks/mila_i18n.py": [
+"58f8e912ed020ce5"
+],
+"{claude}/hooks/mila_style.py": [
+"f32167eb320b48b0",
+"f44c5c7bc4c77d0b"
+],
+"{claude}/hooks/onboard.py": [
+"0424429dcad70a32",
+"3a1e99937a99b46f",
+"3c67974f685e9c96",
+"44e9402bee545a7a",
+"4c8785a0d398125d",
+"5aa0d8580d16dfb4",
+"6525772c828292b3",
+"93a343b4989fa9a2",
+"9bc9d2dcf2e2c1bc",
+"c2ba5987682a7d19",
+"d4fea085ff4bcc88"
+],
+"{claude}/hooks/pd-mask.py": [
+"eb620412355f1838"
+],
+"{claude}/hooks/records.py": [
+"9b27ec87ce60d3fe",
+"bca1fa9358c92440"
+],
+"{claude}/hooks/reply-required.py": [
+"77869e7b15a0b2a8",
+"9b9740327285de8f",
+"ca59cb499c7c2d5b",
+"dce9ca404b38fa2c"
+],
+"{claude}/hooks/run-allow.py": [
+"904d858a1ac20ca6"
+],
+"{claude}/hooks/secret-guard.py": [
+"0e6d2f289f0a5670",
+"316dd0e46e7e426c",
+"3d60c65f631813a9",
+"41fd75ff2bda930c",
+"4740731f737a02f6",
+"561239c768ba0d04",
+"76c4180330f727c0",
+"94595d9cf518504c",
+"9b8de1047e691547",
+"c96d342df8b4b974",
+"e5f53450b86020ac",
+"fb3c948837f0493e"
+],
+"{claude}/hooks/send-guard.py": [
+"0eee0460cee123e3",
+"2354dfedcfa4d34a",
+"2a1e6a5f1715e89c",
+"2b7c43f92dd515fa",
+"2c5d6675c1d772a1",
+"2d265008aa06b6aa",
+"331a6e26d7186ac8",
+"43ef6e4d8afde0b3",
+"49a4d91f6df9070b",
+"4a97a2afc96d4b0a",
+"501e0cdadf98f32a",
+"57722623d9dd5c61",
+"5b60410de2fbbbf3",
+"5d364d789fef3ce1",
+"6777898dadb9050a",
+"699235eb43d90e4e",
+"6a68f40c05f346ba",
+"6d73331e9aac3c4a",
+"7461ac8186167aa3",
+"76ef42e8ea75b56c",
+"a98b2621a0ef1d74",
+"acb321774a7a3a18",
+"acdea55b8424374d",
+"ba712ef9505264b6",
+"c12a688c7f2012e9",
+"e47e412b147e520b",
+"f9d24f53a9fbd3c2",
+"fd587c0be9942d8d"
+],
+"{claude}/hooks/session-start.py": [
+"0a1f227bb0bc910a",
+"5b72b4ebc321c6b8",
+"84dd8f3ffeda1083",
+"91f5207063904945",
+"b3e7a7cc3cf9a7c8",
+"c3d93be8470012f5"
+],
+"{claude}/hooks/shell_name.py": [
+"7599830453d55caa",
+"d2284bbeb863952e"
+],
+"{claude}/hooks/skill-hint.py": [
+"695822937f15233f"
+],
+"{claude}/hooks/tasks.py": [
+"ac8cb49de1005b06"
+],
+"{claude}/hooks/telegram-inbox-feed.py": [
+"21c7d35ff85fb13d",
+"2f2f10550bb18b43",
+"70079691b9b63160",
+"fca77dbc25d41395"
+],
+"{claude}/hooks/test_backup_keys.py": [
+"7c130ab5da41de2e",
+"7c20584ac690255f",
+"a8c4d0786e14f6f0",
+"bc2f6bc470f23fbe"
+],
+"{claude}/hooks/test_baraban.py": [
+"2d6592864eaa4be0",
+"2dcf370efda175be",
+"6109c54fdc27670f",
+"76ea62ed262cd459",
+"95e7406053ce9d17",
+"b73d6c00141f7594",
+"d07af19965656304",
+"d26827c6f82f07b4"
+],
+"{claude}/hooks/test_birth.py": [
+"011c544b22957281",
+"13c2dd98289afc7c",
+"190b4b384cc76b48",
+"1efd7f216052914d",
+"1f7b6d41d8f52878",
+"2678cec07c0e0208",
+"4daaade867f5bb78",
+"504977c649827b96",
+"5cb09706f1e2286f",
+"797b3099ae1c6722",
+"823031374793365b",
+"b47d09910d4bb775",
+"d268719cfbcf3b5d"
+],
+"{claude}/hooks/test_doctor_acl.py": [
+"fbbfbc04b39b5c5b"
+],
+"{claude}/hooks/test_doctor_daemon.py": [
+"2b25e07dfd1a30f6",
+"38fe0f0f99e10540",
+"b3156e605df4863d",
+"f9daf77753952c96"
+],
+"{claude}/hooks/test_doctor_i18n.py": [
+"00dbb5fe7e2ca216",
+"2ce736d4ea191177",
+"64a0f4a23d05aeba",
+"a302c3a2bdded855",
+"c86384299d4f7218"
+],
+"{claude}/hooks/test_doctor_scheduler.py": [
+"d3e17be61453f1ab"
+],
+"{claude}/hooks/test_doctor_switches.py": [
+"3b62a1339f197efc",
+"703f088b9c667ce2",
+"c3eaea6e0e800579"
+],
+"{claude}/hooks/test_doctor_unborn.py": [
+"9a6991c58f242393"
+],
+"{claude}/hooks/test_done_guard.py": [
+"100b5b8684434c03",
+"ecdb48a19c4b7251"
+],
+"{claude}/hooks/test_feeder_envelope.py": [
+"11a00c34e2be9f1b",
+"5708e91ae9d79c1d",
+"5d4e6549c096d6f3",
+"764534aeb8e119a7",
+"f7e8dbf47fec5e4d"
+],
+"{claude}/hooks/test_feeder_queue.py": [
+"2e5e5fa4d40f4110",
+"89db214f79adbec6",
+"a8270bf44b7258d2"
+],
+"{claude}/hooks/test_hod_stream.py": [
+"55c7f94d60afd3a2",
+"de0c51395516111f"
+],
+"{claude}/hooks/test_home_template.py": [
+"3265088836c5b047",
+"4a8e7aec1e04e9e6",
+"8b1d9b9701862511"
+],
+"{claude}/hooks/test_inbox_feed_envelope.py": [
+"1d4fc223e5896157",
+"44201753c22d1a29"
+],
+"{claude}/hooks/test_limit_probe.py": [
+"0b3f67d806d37d64",
+"119041e955603432",
+"939ae8c21155d445",
+"9a61d4c9083cec6e",
+"bc4a4d8995d12893",
+"ef026c5c3fddbf0f"
+],
+"{claude}/hooks/test_limit_probe_clock.py": [
+"057df35fc1afe4bb",
+"2a04ff8d6b1d9b79"
+],
+"{claude}/hooks/test_login_watch.py": [
+"23c2ea4e24fbc0a1",
+"96932ed2f74a406a",
+"9c15802522410d14",
+"e5f900a084d3726a"
+],
+"{claude}/hooks/test_mila_run.py": [
+"133551e779aecd7c",
+"17542b7defe20969",
+"194b70df6f3e8fab",
+"39a3861dbcdaec1d",
+"4a123f8044bf6ca9",
+"640fdae59f4baeb4",
+"986f2e9361a32277",
+"a4c0320a89d54654",
+"cae89c7160edd49a",
+"cae8a4b8e372ea19",
+"cd4a2d3f89ec3c22",
+"ffff78f349665f30"
+],
+"{claude}/hooks/test_mila_style.py": [
+"43ed58108912d44f",
+"f069a3b2be65094c"
+],
+"{claude}/hooks/test_next_move.py": [
+"0abfdf7bfacaaf65",
+"4d4594667483f86d",
+"974147abdcc27a69",
+"a763a7a0318e9117",
+"aef4c46ac7f4e9d4",
+"b1c9c2f3eb8569c0",
+"dfef554a9ec62c6b",
+"e9234399709a4ca5",
+"ec2a670193d45a0d",
+"fcc5fddf6fbcdc5c"
+],
+"{claude}/hooks/test_onboard.py": [
+"032ffeea6bb93ec0",
+"0df33cd58f49aa75",
+"6a8f915dde32eaed",
+"8000508ca79994dd",
+"bdfd253abc4e5956"
+],
+"{claude}/hooks/test_records.py": [
+"83a2d02581623939"
+],
+"{claude}/hooks/test_reply_required.py": [
+"1733fdecb4fb8752",
+"8180005a5c8d3ee5",
+"ba32cac84d19081a",
+"d2a5e6a1865d0db5"
+],
+"{claude}/hooks/test_run_allow.py": [
+"14cce0914debb53e"
+],
+"{claude}/hooks/test_secret_guard.py": [
+"01bc27d0744348ec",
+"15fbd0960e449c3c",
+"1e3208d054246a99",
+"1edfdbef1b07f478",
+"9bf2a53b6c9bd8d0",
+"b26e83806d738a84",
+"c051138792885e27",
+"c3939e591b712c66",
+"ce3593a38c6a59dd",
+"d3cfebe4d6e65603",
+"d8c6c8ee2f25ce96",
+"e5663cce66d32c3d",
+"ef1f8252e94a71dc",
+"f2936c4f35de08fc"
+],
+"{claude}/hooks/test_send_guard.py": [
+"137ba8ec42ac94c9",
+"17b80bddea6b15e9",
+"215510962e8e54f8",
+"2548ab353ff3e996",
+"3b9ca30655aae60d",
+"3c8fad9ea31ff66a",
+"4745b7efed32f2de",
+"5a5ab7944aff44b8",
+"70a86f08ef1745fa",
+"7f21e635eea964a2",
+"831278672ed114b9",
+"863c34e58d030bf1",
+"9f034f8b1dcb12da",
+"9ff3f9a53382c49b",
+"a7a5f98644a3c66e",
+"ab6e4402ce07c917",
+"d160cf5429860e6e",
+"e150868951207c80",
+"ee4051f853bce38e"
+],
+"{claude}/hooks/test_session_start_volume.py": [
+"0d7a439cd2a09e36",
+"d108780e9ef1cabb"
+],
+"{claude}/hooks/test_shell_name.py": [
+"368d9043ef4b1691",
+"55564d7c5365510e"
+],
+"{claude}/hooks/test_skill_hint.py": [
+"720d7b41cd033774"
+],
+"{claude}/hooks/test_tasks.py": [
+"f4856af97ddca3bc"
+],
+"{claude}/hooks/test_team_hearing.py": [
+"737fb858ac074a0c"
+],
+"{claude}/hooks/test_tg_delivery.py": [
+"535089435ecd755c",
+"6e9ed8ff042e3cf7",
+"6f07c77beed11008",
+"e0e0f80d1ea4d4d2"
+],
+"{claude}/hooks/tg_delivery.py": [
+"605deab74e8294db",
+"647d77b33cc1be6b",
+"9e93d5bd49c55bf6"
+],
+"{claude}/hooks/turns_collect.py": [
+"dde27d6e683042a2",
+"ecd10ccea61e794a"
+],
+"{claude}/hooks/usage_collect.py": [
+"a9a0defd72f13474"
+],
+"{claude}/skills/ab-test": [
+"e8341ac285b36414"
+],
+"{claude}/skills/alisa-connect": [
+"a448d1f2000b8bf0",
+"b505e12d696a994c"
+],
+"{claude}/skills/bot-send": [
+"1bd1704f0e1dcee4",
+"1f346c889aa67b85",
+"25551bf13ccebe48",
+"61a57e0bf073a368",
+"7a5a49fc089d86ba",
+"a45bbb2c6961d16a",
+"a49eedb6826afcf1",
+"ba88ec537a46f84f"
+],
+"{claude}/skills/bud-gotova": [
+"3783a15e6e809e5f",
+"3fd6efe3ade1bd60",
+"5f2742eaf815671c"
+],
+"{claude}/skills/cards": [
+"1c6984ba785f7ad1",
+"3ec697ded3d5bf49",
+"8eae9cc41bd2c095",
+"92a058a806c0d941",
+"9aa37e9bf07957ed",
+"f0ee45221bfb044a",
+"f974c9d128fe3659"
+],
+"{claude}/skills/client-chat": [
+"47c20cd9fbe74fb7",
+"675a408364a5e6db",
+"7cc2bab2a898de12",
+"8537a45d778cd29e",
+"8cc75ab3b6a073eb"
+],
+"{claude}/skills/communication": [
+"08e934d48c76fe7d",
+"0f84336b8f5863d9",
+"24b5ff342b412d31",
+"42c6124f73e0fc7f",
+"6fc01623a8e5126f",
+"a5d2414df254be68",
+"b342c6fbe39b3d66",
+"e43676c92fcf7c93"
+],
+"{claude}/skills/copyblock": [
+"03e39946913abeb7",
+"82801cecc3dc8d0d",
+"8e0d8554706de8d5",
+"d807cc0812bf804b"
+],
+"{claude}/skills/crm-dialogs": [
+"105d991999979d2c",
+"801fe6f0ce4af2ca",
+"89988e15b433a78d",
+"919c9feca40f0970",
+"92f7c0d44b185441"
+],
+"{claude}/skills/dela": [
+"8324f534cb4ad193",
+"cbde7b561fbd00b6"
+],
+"{claude}/skills/design-gates": [
+"1a5e1b5feeb58ccb",
+"80dbb3e4a391c721",
+"eaaec3f2d271485b"
+],
+"{claude}/skills/dialog-close": [
+"57b38166ae64a7b5",
+"833d0621cc45c565",
+"958b48a9df8224c8",
+"cfe4331607d2910e"
+],
+"{claude}/skills/draft-and-check": [
+"81ff78ae633f531b"
+],
+"{claude}/skills/ekzamen": [
+"191680b48038f3cf",
+"a182fbe1acf9136c",
+"f61a8e8d1e307ee1"
+],
+"{claude}/skills/escalate-to-owner": [
+"7338abe3d172b415",
+"8301570b6c79a5e9",
+"96c6747ee372c8f1"
+],
+"{claude}/skills/exam": [
+"3f5136bc81928dba",
+"545e862eeef64b77",
+"f57d5e3c0369dd1e"
+],
+"{claude}/skills/fantaziya": [
+"9339364f0612fc16"
+],
+"{claude}/skills/flashcards": [
+"31c315ffc72c85d8",
+"3654b03dff9dd29a",
+"3cd7174d356d9c96",
+"736f45b290859a0c",
+"df1d00f329539de3"
+],
+"{claude}/skills/guest-path": [
+"94d9b0123c37a435",
+"b026a23b1dcbd8ad",
+"e961d1f5bc403e7e"
+],
+"{claude}/skills/hod": [
+"35366e9ff6d8b706"
+],
+"{claude}/skills/humanizer-ru": [
+"330d1079e99011da",
+"400ba00b7c138f4d",
+"86850ee20122f07c",
+"95386d49a0cfff03",
+"f2819db83a401a59"
+],
+"{claude}/skills/humanizer-uz": [
+"6e37072a3b3e2ff2",
+"76efad7d00d67fb4",
+"c8f19bcbf4236425"
+],
+"{claude}/skills/import-review": [
+"2a0449c3a2efddd9"
+],
+"{claude}/skills/inbox": [
+"4a09dc0fef4e90e6",
+"8662a1bc9ffbf59b",
+"f0e9c56e31ad262a"
+],
+"{claude}/skills/inbox-triage": [
+"24e542d053d69e74",
+"78fbad8d1ecd91de",
+"884c77e7f440eb91",
+"9e38ec22b7202bac"
+],
+"{claude}/skills/infographic": [
+"84f47dd96b1cba62",
+"97a5c25f81f369dc",
+"c35cc7197ed90688",
+"d777ca845db18e74"
+],
+"{claude}/skills/iniciativa": [
+"37435c6729938fb5",
+"e28ae05c9382c2f3",
+"f8cb930e9c588260"
+],
+"{claude}/skills/jev": [
+"08cc0022c905bf62",
+"12b0315bd8d573f2",
+"503b57b891e0a620",
+"51b9aa42df4c0863",
+"7a388ff5f963c717",
+"8f1bd457dbbac106",
+"caa4af156b36e724"
+],
+"{claude}/skills/kartochki": [
+"00f0b7ce67a8e792",
+"b5c59756b5a10706",
+"cb60e821b5475b16"
+],
+"{claude}/skills/konnektory": [
+"016b9aab20cef647",
+"2ff6c00f811b049d"
+],
+"{claude}/skills/kreativ-proverka": [
+"c320c5c410feb752",
+"cad9678d7adacc67",
+"fc6804f4197c1d5b"
+],
+"{claude}/skills/lead-qualify": [
+"4d7a1b21871ac654",
+"4fb2cd66774a68fe",
+"9ee0e84ef4c83b17",
+"b9b5a31f5f50d8a2",
+"bc7b70ed78bf1a13"
+],
+"{claude}/skills/library": [
+"362ee985b0647428",
+"748acc0221da14ad"
+],
+"{claude}/skills/lichka-hozyaina": [
+"50efc67d885e7b85",
+"97ab379a206b69e8",
+"ab985e1344eceac3"
+],
+"{claude}/skills/live-frames": [
+"45a8f3e244d872ae",
+"a035f46df0954c25",
+"a900129a94867c08",
+"aa186a8a16332528"
+],
+"{claude}/skills/mail-outbound": [
+"8cbd8f5ccbdc0048",
+"a9ed063dec99e844",
+"d72793af2d2d47a8",
+"e02fb4da1a16c5e5"
+],
+"{claude}/skills/memory-audit": [
+"0ef16043229e8503",
+"540a17b5af814f3a",
+"a9218e34cafd3f81",
+"db13b3d380d86741"
+],
+"{claude}/skills/metki-atribuciya": [
+"dd9d35e494877a67",
+"f88e67b2ebb59b18"
+],
+"{claude}/skills/mila-export": [
+"019ac330dbb0a9ef",
+"03a3ee095bc2484b",
+"14ca6c2be379d808",
+"2221673f3503dad7",
+"36dbd73428231b63",
+"89e52f4c02bf344a",
+"8eca9f50553f9970",
+"b636e7ec8d5a9bcb",
+"f53dd854b16f7eca"
+],
+"{claude}/skills/mila-in-chat": [
+"3b893628375b32e0",
+"641ae137c73380a7",
+"64661e489b340f56",
+"b8e71bd5d5d13783",
+"ffb673d5e23ac421"
+],
+"{claude}/skills/mila-path": [
+"31f28fb659c26cdf",
+"b3a8a5cacacaa388",
+"fc09d16ede0f9066"
+],
+"{claude}/skills/mila-session": [
+"00b4f4f1dedb1e50",
+"994ce74b9d96f4b7",
+"a25e66348ec0f3f6"
+],
+"{claude}/skills/mila-speech": [
+"046d6ce31542bacb",
+"0d557bf15a2fc1f9",
+"1c3b14774d8682a8",
+"2aa854466b14f042",
+"e01db4b6bba724b1"
+],
+"{claude}/skills/mila-stickers": [
+"d85b06e0f11bce8e"
+],
+"{claude}/skills/mila-tasks": [
+"0dbf3aae4cb7fea8",
+"569503e36d6f48b5",
+"724b213526dfbbd0",
+"8f2586d44e677412",
+"97755979e4ac82b6"
+],
+"{claude}/skills/mila-uchitsya": [
+"93fe514b1df0f563"
+],
+"{claude}/skills/mila-update": [
+"05bb84678a3cbaa7",
+"07543bd3e0998c15",
+"0c7ba46af30aa4c5",
+"145916cf19f99d5c",
+"1ee253e2354c3c2e",
+"23a02390668ee5f5",
+"24db29631682e97b",
+"280d166c42a160ce",
+"2d4e33a21b50334c",
+"3a4090c6c330038f",
+"40cf9ab4bae4ed7a",
+"4550dc7a6474b880",
+"50ff654bb17782be",
+"7cdf2aef3d5be598",
+"7e801e74371cee94",
+"9fc4367dfbb5b043",
+"a48c4c64cc7e780f",
+"a51d3cf96b7f3efa",
+"b3ced3d47c9d284b",
+"bb22e746fb78f8cb",
+"c52e7a902354eb2e",
+"fe0021602c852942"
+],
+"{claude}/skills/mila-v-chate": [
+"0d80ff9948e7c2b6",
+"4a2395bc9cb2aef3",
+"50604bff9283a629"
+],
+"{claude}/skills/milagpt-chat": [
+"2fecfbbe626270ab",
+"8b08762d541f806b",
+"a26a1d21e0ba05f4",
+"a8fdf26db5b2b9e1",
+"c269c5f8c6d55e9b"
+],
+"{claude}/skills/mini-podcast": [
+"90a10fa6e9803dfe",
+"9681adf34fb37fa4",
+"add1e1c731d0e662",
+"b4f4bf48506685e4"
+],
+"{claude}/skills/model-choice": [
+"01b4948d426946d9",
+"3e53d7541b0e60d8",
+"b4030bd3a881d25e"
+],
+"{claude}/skills/naglyadno": [
+"18e1f4f19d2cb33c",
+"7d42ccde3fd1c495",
+"c8474972cf7aa019"
+],
+"{claude}/skills/obratnaya-svyaz": [
+"629bb887162acf80",
+"bebc9a76cdaa54cb"
+],
+"{claude}/skills/oglyadka": [
+"103bd3cda294992e",
+"3997a1c610e2fa8d",
+"a39baf2f75a39406",
+"ec37cff5e94d49bd"
+],
+"{claude}/skills/onboarding": [
+"6a2770a6ebc749ea",
+"6ac89fd78683e475",
+"6f2eccceebc987d1",
+"94f1af8690662381",
+"a9c908771c6bf0c0"
+],
+"{claude}/skills/own-inbox": [
+"10e0cc0b12991b39"
+],
+"{claude}/skills/owner-dm": [
+"47e3beb1e531a9cb",
+"4f6ebfc6211555e6",
+"c454a2c29241ab4f",
+"c9b9adcb529f0311",
+"d5b949031af8044c",
+"ea12f9f36e5751bb"
+],
+"{claude}/skills/owner-telegram": [
+"559a2381580258e1"
+],
+"{claude}/skills/packs": [
+"15f0ea60f193441c",
+"687454c94e749207",
+"c78322aee9140d4c"
+],
+"{claude}/skills/pd-vault": [
+"69ea6cce12094d49",
+"727b23b14947c034",
+"8f37fdbd135fc426",
+"929b01ca377109fe",
+"d3e4396c6951bc6f"
+],
+"{claude}/skills/plain-words": [
+"31ecdd24df09b750",
+"45cc2fb41d2f0f8e",
+"4c65ab4803d68f2b",
+"88cbe525c79e224b",
+"ebec3cc6ae37097c"
+],
+"{claude}/skills/plan-fakt": [
+"35e596381504eb49",
+"3ea1c293b0c85b3f"
+],
+"{claude}/skills/polite-no": [
+"69e2af77c7092ccb",
+"75acf8235c7f2ae4",
+"e5fcd4bf9fae364e",
+"f43d8bb27a46f132"
+],
+"{claude}/skills/problemy": [
+"588df0da3dcd59e5"
+],
+"{claude}/skills/proverka": [
+"048d1ffacb69fdaf",
+"05d1962fa288f5d1",
+"ff1f4f331e4dea36"
+],
+"{claude}/skills/pult-dnya": [
+"3ade5804d80dfdc0",
+"7cc05ba04a86575d",
+"e0bebc152136fe63",
+"e6f0b45d9e4794d2",
+"eec51bfd7153e2df"
+],
+"{claude}/skills/put-gostya": [
+"24509cae8e1bea89",
+"71607b0a352dd32e",
+"9d588ec0cfbf34dd"
+],
+"{claude}/skills/questions": [
+"46045abb1f44692a",
+"4699cf03b78e0c1a"
+],
+"{claude}/skills/rashod": [
+"bb7c6ab0cf41fd0a",
+"e0769cb3d49c3e74",
+"fa52dcfee7546545"
+],
+"{claude}/skills/raspisanie": [
+"0e87aea71d8197e8",
+"54b837354f85e147",
+"ebc1f9d109bc58f2",
+"ece60c8d0d7027ab"
+],
+"{claude}/skills/razbor-lichki": [
+"05224019d7167950",
+"b8519498a47fc6bd"
+],
+"{claude}/skills/razvilki": [
+"3995b67602cb53e6"
+],
+"{claude}/skills/reply-from-examples": [
+"97ecf8d7df079f22",
+"9be161ff30562c35",
+"ce3c471eed54e0e3"
+],
+"{claude}/skills/safe-link": [
+"0688b18306322b21",
+"42d5dbca0119d9e8",
+"6b17865c9a39ac26",
+"919f7b840de2328f",
+"ca11e83590737f84",
+"e4955f66908b71c9"
+],
+"{claude}/skills/screen": [
+"0ba4e20e69612c89",
+"cfa314beb9c4f0e7",
+"f71ae38bb5403a0e",
+"fdd486afe50b1356"
+],
+"{claude}/skills/self-check": [
+"1038a3945498eae4",
+"4ed014ca9d9524ad",
+"b3856f291d91b421",
+"eb66150af61b3c7e"
+],
+"{claude}/skills/shturman": [
+"4a75b8ed25eeedcb",
+"f579ffa235ebb279"
+],
+"{claude}/skills/sleduyushchij-hod": [
+"c71d333e5c23db55"
+],
+"{claude}/skills/sluh": [
+"597effe721d4af9b"
+],
+"{claude}/skills/spend": [
+"429557bb43acfc55",
+"5f74227417d96f4d",
+"8327b8cb0b419b67",
+"9fa25c9039269218",
+"ffb601b9e96c6653"
+],
+"{claude}/skills/stilnaya": [
+"5b622bb44505441b",
+"e9f201b7646b3863"
+],
+"{claude}/skills/subscription": [
+"059f34cb7efea07f",
+"9a3682be0f8101a6",
+"e08a73c1930809ab",
+"e639aa98436b2e45",
+"f356f285041ce347"
+],
+"{claude}/skills/subscription-limits": [
+"15996f37ebc1e6b0",
+"42af0c8d328cdb23",
+"4b060a1a77087cd3",
+"92f7c1a187d2ca8b"
+],
+"{claude}/skills/talanty": [
+"8125ee930c625536"
+],
+"{claude}/skills/tasks": [
+"14c5bf7ca4d34366",
+"823f07f56244ac42"
+],
+"{claude}/skills/tasks-discipline": [
+"0ec7662e4f2d5051",
+"14325705b3ec8a69",
+"39452abc02b49cba",
+"614f5e5099ceec86",
+"d1d763109352fe27"
+],
+"{claude}/skills/tastes": [
+"a377fd73794728ce",
+"bd8200b431abf8d5",
+"f706ffdcff889bb0"
+],
+"{claude}/skills/topics": [
+"791a042437e8fb78",
+"c1c326a649c96c2f",
+"e183fe99d3033701"
+],
+"{claude}/skills/topiki": [
+"27c81efe36e878d2",
+"322aa22e4b386125",
+"8ea5843e6110f13b"
+],
+"{claude}/skills/utochnenie-zadach": [
+"e2ca67c372f2be86"
+],
+"{claude}/skills/verify": [
+"6d8a8c41cab6360c",
+"8365ab4bc3091df9"
+],
+"{claude}/skills/vhodyashchie": [
+"17c5cb5f0a737e25",
+"792dc458f31305b6",
+"7e7728537788cca7"
+],
+"{claude}/skills/video-overview": [
+"532084213c414ce9",
+"7b52c48065102f37",
+"9883520be472cbee"
+],
+"{claude}/skills/vidzhet": [
+"afd4856b723dcb86",
+"d7870ba706302aa1"
+],
+"{claude}/skills/visual": [
+"6624cb57fb80e4b2",
+"bc99426f04580e18",
+"d809d277ce1c81cc"
+],
+"{claude}/skills/vkusy": [
+"1e0c8f3df003d0a9",
+"778b814a6d29c277",
+"a13d66962fb39110"
+],
+"{claude}/skills/voprosy": [
+"5c86db1678daf184",
+"a454c9422aff79ce",
+"fed11b2defbcb704"
+],
+"{claude}/skills/yasno": [
+"08e10f12f418db07",
+"729e2531cc01f9ef",
+"fbfc0385875ad09b"
+],
+"{claude}/skills/youtube-research": [
+"13626ed5d2611b84",
+"2a7ddd4c4c340f21",
+"690fcaf16b7277a7"
+],
+"{claude}/skills/zadachi": [
+"176a034c72241f47",
+"51460b7e9b3031c4",
+"85c3dd8cb7d69994"
+],
+"{claude}/skills/zhonglyor": [
+"1885837f446cba84",
+"f3b91d127ac59e48"
+],
+"{claude}/skills/znakomstvo": [
+"1a49f8377a8d9632",
+"84cc5a5439672c58",
+"d4403f76d5926480",
+"fce1f20288fc2f2a"
+],
+"{home}/.local/bin/mila": [
+"0db8a8e84beb0b6b",
+"1df5b15748813855",
+"408e1d68eabfd463",
+"415bcfc29845d2ab",
+"4162191b10fb28a6",
+"55b04fa0061e0f72",
+"5bff1840cad2922e",
+"6ed90e1d4c81a052",
+"80a88d6ed871c86b",
+"89b024b714c9a702",
+"989d60771178e583",
+"a4cea6f4df769998",
+"b5bc569e4600e313",
+"b7559dcceb1dcadf",
+"b88e35b9b3b89389",
+"b9a2dc4735553699",
+"c30e89fd31ffe75f",
+"e634d3a2a32baca1",
+"fa7954f8501b249b"
+],
+"{work}/CONSTITUTION.md": [
+"7479eee31c6f2c66",
+"8447ce033a3c3482",
+"c313b612f76cf4d1"
+],
+"{work}/canon/BAZA-MILY.md": [
+"0dca801e2b7eadd7",
+"156aaf05f3365b44",
+"5395b298ac6737b1",
+"b93f84ea069b58b0"
+],
+"{work}/canon/LIVE-TODAY.md": [
+"e25f7fa52b6ea8b9"
+],
+"{work}/canon/OBDUMYVANIE.md": [
+"58b5543d3f55556e",
+"a447de973fe6ab69"
+],
+"{work}/canon/QUALITIES.md": [
+"7a9ad9ead317a8c2"
+],
+"{work}/canon/REFRAME.md": [
+"c880481cd851dc9b"
+],
+"{work}/canon/TALANT.md": [
+"8c4dbf653006762a"
+],
+"{work}/canon/TEAM-CONTACTS.example.md": [
+"0d016b5dc2bc633c"
+],
+"{work}/canon/THINKING-BUDGET.md": [
+"58b5543d3f55556e"
+],
+"{work}/canon/WEEK-RHYTHM.md": [
+"801c31a3c332bde0",
+"f5c7a448ece36503",
+"fea76874dae86013"
+],
+"{work}/canon/ZAMOK.md": [
+"e48fcfd7d6a6d9b5"
+]
+},
+"format": 1
+}
