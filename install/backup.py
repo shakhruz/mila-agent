@@ -155,7 +155,7 @@ def _never_name(base):
     """Имена, которые в копию не кладутся и из копии не ставятся. Чистка по содержимому — первая линия; имя — вторая:
     файл с голым ключом одной строкой, без имени переменной, чистка может не узнать."""
     low = base.lower()
-    return (low in (".env", ".credentials.json", ".netrc") or low.startswith(".env.") or low.endswith(".env")
+    return (low in (".env", ".credentials.json", ".netrc") or low.startswith(".env.") or low.endswith(".env") or ".env." in low   # prod.env.bak, github.env.bak-20261205: копии для отката
             or low.startswith("id_rsa") or low.startswith("id_ed25519") or low.endswith((".key", ".pem", ".p12", ".pfx"))
             or bool(NEVER_NAME_RX.match(low)))
 

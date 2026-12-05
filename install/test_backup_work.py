@@ -38,9 +38,9 @@ put(A, "work/razvitie/__pycache__/m.pyc", b"\x00\x01"); put(A, "work/secrets/dos
 put(A, "work/.env", "выдуманный файл секретов\n"); put(A, "work/klient.pem", "выдуманный сертификат\n"); put(A, "work/id_rsa", "x\n")
 put(A, "work/video/bolshoe.bin", b"\x00" * (2 * 1024 * 1024 + 10)); put(A, "work/video/maloe.bin", b"\x01" * 1024)
 BARE = "z9" * 20                                                                                  # голый ключ одной строкой — собирается в тесте
-NAMES = ["github.env", "cloudflare.env", "prod.env", "credentials.json", "secrets.json", "token.txt", "Secrets-Prod.YAML", "credentials-google.json", "bot_token_new.txt", "STAGE.ENV", "Klient-X.PEM"]
+NAMES = ["github.env", "cloudflare.env", "prod.env", "credentials.json", "secrets.json", "token.txt", "Secrets-Prod.YAML", "credentials-google.json", "bot_token_new.txt", "STAGE.ENV", "Klient-X.PEM", "prod.env.bak", "github.env.bak-20261205"]
 for nm in NAMES: put(A, "work/dostupy/" + nm, BARE + "\n")
-OKNAMES = ["environment.md", "tokenizer.py", "secretary.md", "credentials-howto.md"]              # похожие имена без ключей — берём
+OKNAMES = ["environment.md", "tokenizer.py", "secretary.md", "credentials-howto.md", "otchet.envelope.md"]              # похожие имена без ключей — берём
 for nm in OKNAMES: put(A, "work/dostupy/" + nm, "обычный файл\n")
 os.symlink("/etc/hostname", os.path.join(A, "work/ssylka.md")); os.symlink(os.path.join(A, ".claude"), os.path.join(A, "work/ssylka-papka"))
 put(A, "work/zametka-s-klyuchom.md", "заметка\nAPI_TOKEN=" + "q7" * 14 + "\nконец заметки\n")   # секрет внутри заметки — собирается в тесте
@@ -63,7 +63,7 @@ check("РЕПЕТИЦИЯ: из .cms на пустом доме Мила пом�
 check("рабочая папка и память сессии вернулись целиком (журнал дел, вложенные папки, ветви памяти, навык)", all(got[k] == v for k, v in MORE.items()), {k: got[k] for k in MORE})
 check("запускаемый файл рабочей папки остался запускаемым", os.access(os.path.join(B, "work/tools/run.sh"), os.X_OK))
 allB = sorted(os.path.relpath(os.path.join(d, f), B) for d, _s, fs in os.walk(B) for f in fs)
-bad = [f for f in allB if any(x in f for x in ("sessiya-1", "ne-pamyat", "zametka-v-korne", "/.git/", "node_modules", "/venv/", "__pycache__", "secrets", ".env", ".pem", "id_rsa", "bolshoe", "ssylka", "staraya", "kopii"))]
+bad = [f for f in allB if any(x in f for x in ("sessiya-1", "ne-pamyat", "zametka-v-korne", "/.git/", "node_modules", "/venv/", "__pycache__", "secrets", "work/.env", ".env.bak", "github.env", ".pem", "id_rsa", "bolshoe", "ssylka", "staraya", "kopii"))]
 check("не приехало: транскрипты и не-память из projects, служебные папки, ключи, большое, ссылки, сама папка копий", not bad, bad)
 check("малый файл рядом с большим приехал", os.path.isfile(os.path.join(B, "work/video/maloe.bin")))
 z = open(os.path.join(B, "work/zametka-s-klyuchom.md"), encoding="utf-8").read() if os.path.isfile(os.path.join(B, "work/zametka-s-klyuchom.md")) else ""
@@ -82,7 +82,7 @@ check("опись: большой файл назван с размером и �
 check("опись: папка с ключами и секретные имена названы (без содержимого)", any(p.endswith("work/secrets") for p in sk) and sum(1 for p, w in sk.items() if w == "секретное имя") >= 3 and "выдуманный" not in json.dumps(man, ensure_ascii=False), sk)
 check("опись: все файлы с ключами по имени (в любом регистре) названы «секретное имя»", all(any(p.endswith("dostupy/" + nm) and w == "секретное имя" for p, w in sk.items()) for nm in NAMES), sorted(sk))
 check("опись: полный счёт пропущенного и разделы work и memory", man.get("skipped_total") == len(man["skipped"]) >= 5 and {"work", "memory"} <= {i["key"] for i in man["items"]}, (man.get("skipped_total"), [i["key"] for i in man["items"]]))
-check("в архиве нет ни транскрипта, ни ключей, ни папки копий", not [x for x in names if any(y in x for y in ("sessiya-1", "secrets/", ".env", ".pem", "id_rsa", "kopii", ".git/"))], names)
+check("в архиве нет ни транскрипта, ни ключей, ни папки копий", not [x for x in names if any(y in x for y in ("sessiya-1", "secrets/", "work/.env", ".env.bak", "github.env", ".pem", "id_rsa", "kopii", ".git/"))], names)
 
 # — status говорит то же до копии
 r = bk(A, "status", "--out", OUT, **LIM)
