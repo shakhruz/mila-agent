@@ -286,6 +286,20 @@ def path_size(p, key=None, avoid=()):
     return total
 
 
+def _du(p):
+    """Объём файла или каталога как есть на диске (без правил копии) — для строки «исключено … X»."""
+    if os.path.isfile(p):
+        return os.path.getsize(p)
+    total = 0
+    for root, _dirs, files in os.walk(p):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return total
+
+
 def archives(out_dir):
     try:
         names = [n for n in os.listdir(out_dir) if n.endswith((".tar.gz", ".tar.gz.cms"))]
@@ -348,6 +362,10 @@ def cmd_status(out_dir, target=None):
             for _f in walk_files(path, key, miss, (out_dir,)):
                 pass
             print("  🟢 %-10s %8s  %s%s" % (key, human_size(size), why, " · пропускается: %d" % len(miss) if miss else ""))
+            own = [x for x in miss if x["why"].startswith("исключено в ")]
+            if own:   # что человек сам убрал из копии — числом и объёмом: видно, чего в копии нет
+                vol = sum(_du(os.path.join(path, x["path"].split("/", 1)[1])) for x in own)
+                print("     исключено по %s: %d, %s" % (IGNORE_FILE, len(own), human_size(vol)))
         else:
             missing.append(key)
             print("  ⚪ %-10s %8s  %s" % (key, "нет", why))
@@ -564,8 +582,9 @@ def cmd_restore(src, key=None, dry_run=False):
         if sums is None:
             print("   опись без сумм (копия старого вида) — сверка файлов с описью пропущена")
         else:
-            print("   сверено с описью: %d из %d%s" % (checked, len(sums), "" if not lost else " · в архиве нет: %d (%s%s)"
+            print("   целость по описи: %d из %d%s" % (checked, len(sums), "" if not lost else " · в архиве нет: %d (%s%s)"
                   % (len(lost), ", ".join(lost[:3]), " …" if len(lost) > 3 else "")))
+            print("   (суммы лежат в самой копии и не подписаны: это проверка целости — битый диск, недокачка, — не подлинности)")
         if done["conflict"] and not dry_run:
             print("   расхождения не тронуты; версии из копии — %s" % side)
         print("   в копии нет секретов — введите заново: токен бота, вход в Claude, ключи сервисов; затем mila doctor")

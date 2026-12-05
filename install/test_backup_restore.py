@@ -86,7 +86,7 @@ check("подложенный архив: 10 небезопасных путей
 check("подложенный архив: вне своих мест ничего не появилось, ссылки нет", not files and not os.path.lexists(os.path.join(E, ".claude/skills/ssylka")) and not os.path.isfile(os.path.join(E, ".claude/skills")), files)
 # 6б. сверка с описью: каждый файл копии сходится с суммой, записанной при её создании
 r = bk(home("S0"), "restore", "--file", CMS, "--key", KEY, "--dry-run")
-check("сверка: проба зашифрованной копии без записи — «сверено с описью: N из N»", r.returncode == 0 and "сверено с описью: %d из %d" % (len(FILES) + 1, len(FILES) + 1) in r.stdout, r.stdout)
+check("сверка: проба зашифрованной копии без записи — «целость по описи: N из N», о подлинности сказано честно", r.returncode == 0 and "целость по описи: %d из %d" % (len(FILES) + 1, len(FILES) + 1) in r.stdout and "не подлинности" in r.stdout and "подлинная" not in r.stdout, r.stdout)
 import json
 def remake(name, change):
     """копия PLAIN с правкой: change(имя, данные) → новые данные | None (убрать); плюс change('+') → [(имя, данные)] добавить"""

@@ -107,8 +107,13 @@ with tarfile.open(pi[0]) as t: ni = t.getnames(); mi = json.load(t.extractfile("
 check("исключения: имя на любой глубине (venv*, *.log) и путь от корня (/src, otchety/2026/*) в копию не идут", not [x for x in ni if x.startswith("mila/work/") and ("venv314" in x or x.endswith(".log") or "bolshoj.csv" in x or x.startswith("mila/work/src/"))], ni)
 check("исключения: остальное едет — план, итог, вложенная папка src, сам файл исключений", all(("mila/work/" + x) in ni for x in ("NOW.md", "razvitie/a/PLAN.md", "otchety/itog.md", "razvitie/b/src/keep.md", ".mila-backup-ignore")), ni)
 check("исключения: названы в описи «исключено в .mila-backup-ignore»", sum(1 for x in mi["skipped"] if "исключено в" in x["why"]) >= 3 and "пропущено файлов и папок" in r.stdout, mi["skipped"])
+put(I, "work/venv314/lib/bolshoe.bin", b"\x00" * (3 * 1024 * 1024)); r = bk(I, "status", "--out", os.path.join(T, "i"))
+import re as _re2
+mst = _re2.search(r"исключено по \.mila-backup-ignore: (\d+), (\S+ \S+)", r.stdout)
+check("status: «исключено по .mila-backup-ignore: N, объём» — число образцов-попаданий и объём с диска (≥ 3 МБ)", bool(mst) and int(mst.group(1)) >= 3 and "МБ" in mst.group(2) and float(mst.group(2).split()[0].replace(",", ".")) >= 3, r.stdout[:900])
 J = home("J"); put(J, "work/NOW.md", "# сейчас\n"); put(J, "work/a.log", "лог\n"); r = bk(J, "run", "--out", os.path.join(T, "j"))
 check("исключения: строка с «#» — заметка, а не образец; файл исключений вне рабочей папки не действует (навык целиком в копии)", "mila/work/#chernovik.md" in ni and "mila/skills/svoj/SKILL.md" in ni and "mila/skills/svoj/zhurnal.log" in ni, ni)
+check("status без файла исключений — такой строки нет", "исключено по" not in bk(J, "status", "--out", os.path.join(T, "j")).stdout)
 with tarfile.open(glob.glob(os.path.join(T, "j", "*.tar.gz"))[0]) as t: check("без файла исключений — всё как раньше (лог едет)", "mila/work/a.log" in t.getnames(), t.getnames())
 
 # — своя рабочая папка (MILA_WORK) и дом без рабочей папки
