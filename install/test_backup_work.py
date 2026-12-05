@@ -96,6 +96,21 @@ if os.geteuid() != 0:
     os.chmod(os.path.join(A, "work/dela.jsonl"), 0o600); p3 = glob.glob(os.path.join(T, "nechit", "*.tar.gz"))
     man3 = json.load(tarfile.open(p3[0]).extractfile("mila/MANIFEST.json")) if p3 else {}
     check("файл без права чтения: копия собрана, файл назван в описи «не читается»", r.returncode == 0 and any(x["path"].endswith("dela.jsonl") and "не читается" in x["why"] for x in man3.get("skipped", [])), (r.stdout, r.stderr))
+# — исключения рабочей папки: человек убирает из копии то, что собирается заново, и это видно в описи
+I = home("I"); put(I, "work/NOW.md", "# сейчас\n"); put(I, "work/src/proekt/main.py", "print(1)\n"); put(I, "work/venv314/lib/x.py", "x\n")
+put(I, "work/razvitie/a/vyvod.log", "лог\n"); put(I, "work/razvitie/a/PLAN.md", "# план\n"); put(I, "work/razvitie/b/src/keep.md", "вложенный src\n")
+put(I, "work/otchety/2026/bolshoj.csv", "a;b\n"); put(I, "work/otchety/itog.md", "итог\n")
+put(I, "work/#chernovik.md", "файл с решёткой в имени\n"); put(I, ".claude/skills/svoj/SKILL.md", "---\nname: svoj\ndescription: x\n---\n"); put(I, ".claude/skills/svoj/zhurnal.log", "лог навыка\n"); put(I, ".claude/skills/.mila-backup-ignore", "*.log\nSKILL.md\n")
+put(I, "work/.mila-backup-ignore", "# собирается заново\n#chernovik.md\n/src\nvenv*\n*.log\notchety/2026/*\n\n")
+r = bk(I, "run", "--out", os.path.join(T, "i")); pi = glob.glob(os.path.join(T, "i", "*.tar.gz"))
+with tarfile.open(pi[0]) as t: ni = t.getnames(); mi = json.load(t.extractfile("mila/MANIFEST.json"))
+check("исключения: имя на любой глубине (venv*, *.log) и путь от корня (/src, otchety/2026/*) в копию не идут", not [x for x in ni if x.startswith("mila/work/") and ("venv314" in x or x.endswith(".log") or "bolshoj.csv" in x or x.startswith("mila/work/src/"))], ni)
+check("исключения: остальное едет — план, итог, вложенная папка src, сам файл исключений", all(("mila/work/" + x) in ni for x in ("NOW.md", "razvitie/a/PLAN.md", "otchety/itog.md", "razvitie/b/src/keep.md", ".mila-backup-ignore")), ni)
+check("исключения: названы в описи «исключено в .mila-backup-ignore»", sum(1 for x in mi["skipped"] if "исключено в" in x["why"]) >= 3 and "пропущено файлов и папок" in r.stdout, mi["skipped"])
+J = home("J"); put(J, "work/NOW.md", "# сейчас\n"); put(J, "work/a.log", "лог\n"); r = bk(J, "run", "--out", os.path.join(T, "j"))
+check("исключения: строка с «#» — заметка, а не образец; файл исключений вне рабочей папки не действует (навык целиком в копии)", "mila/work/#chernovik.md" in ni and "mila/skills/svoj/SKILL.md" in ni and "mila/skills/svoj/zhurnal.log" in ni, ni)
+with tarfile.open(glob.glob(os.path.join(T, "j", "*.tar.gz"))[0]) as t: check("без файла исключений — всё как раньше (лог едет)", "mila/work/a.log" in t.getnames(), t.getnames())
+
 # — своя рабочая папка (MILA_WORK) и дом без рабочей папки
 W2 = os.path.join(T, "drugaya-rabochaya"); put(W2, "NOW.md", "# другая\n"); r = bk(home("G"), "run", "--out", os.path.join(T, "g"), MILA_WORK=W2)
 with tarfile.open(glob.glob(os.path.join(T, "g", "*.tar.gz"))[0]) as t: check("MILA_WORK: берётся названная рабочая папка", "mila/work/NOW.md" in t.getnames(), t.getnames())

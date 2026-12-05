@@ -24,6 +24,7 @@
 """
 import argparse
 import contextlib
+import fnmatch
 import hashlib
 import io
 import json
@@ -161,6 +162,25 @@ def _never_name(base):
             or bool(NEVER_NAME_RX.match(low)))
 
 
+IGNORE_FILE = ".mila-backup-ignore"
+
+
+def ignore_patterns(src):
+    """Исключения рабочей папки — файл .mila-backup-ignore в её корне: по строке на образец (как в shell: *, ?, [..]),
+    «#» — заметка. Образец без «/» — имя файла или папки на любой глубине; с «/» (в том числе первым знаком: «/src») — путь от корня рабочей папки.
+    Исходники и окружения, которые собираются заново, человек убирает из копии сам — и это видно в описи."""
+    try:
+        lines = open(os.path.join(src, IGNORE_FILE), encoding="utf-8").read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    return [l.strip().rstrip("/") for l in lines if l.strip() and not l.strip().startswith("#")][:200]
+
+
+def ignored(rel, pats):
+    rel = rel.replace(os.sep, "/")
+    return any(fnmatch.fnmatchcase(rel, p.lstrip("/")) if "/" in p else fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], p) for p in pats)
+
+
 def walk_files(src, key=None, skipped=None, avoid=()):
     """(абсолютный путь, путь внутри архива) для файла или всего каталога. В каталоге: служебные папки и папки с ключами
     не обходим, ссылки не берём, файл больше потолка и файл с секретным именем пропускаем. skipped — список, куда
@@ -170,6 +190,7 @@ def walk_files(src, key=None, skipped=None, avoid=()):
         return
     limit = max_file_bytes()
     avoid = {os.path.realpath(a) for a in avoid if a}
+    pats = ignore_patterns(src) if key == "work" else []
 
     def note(path, size, why):
         if skipped is not None:
@@ -187,6 +208,9 @@ def walk_files(src, key=None, skipped=None, avoid=()):
             if d.lower() in KEY_DIRS:
                 note(full, 0, "папка с ключами")
                 continue
+            if pats and ignored(os.path.relpath(full, src), pats):
+                note(full, 0, "исключено в %s" % IGNORE_FILE)
+                continue
             keep.append(d)
         dirs[:] = keep
         if key == "memory" and depth < 2:
@@ -197,6 +221,9 @@ def walk_files(src, key=None, skipped=None, avoid=()):
                 continue
             if _never_name(name):
                 note(p, 0, "секретное имя")
+                continue
+            if pats and ignored(os.path.relpath(p, src), pats):
+                note(p, 0, "исключено в %s" % IGNORE_FILE)
                 continue
             try:
                 size = os.path.getsize(p)
