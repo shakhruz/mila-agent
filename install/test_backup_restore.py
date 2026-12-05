@@ -84,6 +84,36 @@ r = bk(E, "restore", "--file", EVIL); files = sorted(os.path.relpath(os.path.joi
 files = [f for f in files if not f.startswith("A/")]
 check("подложенный архив: 10 небезопасных путей отклонены, код не 0, хороший файл положен", r.returncode == 1 and "отказов 10" in r.stdout and os.path.isfile(os.path.join(E, ".claude/skills/ok/SKILL.md")), (r.stdout, r.stderr))
 check("подложенный архив: вне своих мест ничего не появилось, ссылки нет", not files and not os.path.lexists(os.path.join(E, ".claude/skills/ssylka")) and not os.path.isfile(os.path.join(E, ".claude/skills")), files)
+# 6б. сверка с описью: каждый файл копии сходится с суммой, записанной при её создании
+r = bk(home("S0"), "restore", "--file", CMS, "--key", KEY, "--dry-run")
+check("сверка: проба зашифрованной копии без записи — «сверено с описью: N из N»", r.returncode == 0 and "сверено с описью: %d из %d" % (len(FILES) + 1, len(FILES) + 1) in r.stdout, r.stdout)
+import json
+def remake(name, change):
+    """копия PLAIN с правкой: change(имя, данные) → новые данные | None (убрать); плюс change('+') → [(имя, данные)] добавить"""
+    out = os.path.join(T, name)
+    with tarfile.open(PLAIN) as src, tarfile.open(out, "w:gz") as dst:
+        for m in src.getmembers():
+            data = src.extractfile(m).read() if m.isfile() else b""
+            data = change(m.name, data)
+            if data is None: continue
+            i = tarfile.TarInfo(m.name); i.size = len(data); i.mode = m.mode; i.mtime = m.mtime; dst.addfile(i, io.BytesIO(data))
+        for nm, data in (change("+", b"") or []):
+            i = tarfile.TarInfo(nm); i.size = len(data); i.mode = 0o600; dst.addfile(i, io.BytesIO(data))
+    return out
+CH = "mila/chats/555000111.md"
+S1 = home("S1"); r = bk(S1, "restore", "--file", remake("podmena.tar.gz", lambda n, d: b"# podmenili\n" if n == CH else d))
+check("сверка: подменённый файл не ставится, остальные на месте, код не 0", r.returncode == 1 and "не сходится с описью" in r.stderr and not os.path.exists(os.path.join(S1, TG + "chats/555000111.md")) and os.path.isfile(os.path.join(S1, ".claude/skills/svoj/SKILL.md")), (r.stdout, r.stderr))
+S2 = home("S2"); r = bk(S2, "restore", "--file", remake("lishnij.tar.gz", lambda n, d: [("mila/hooks/podlozhen.py", b"print(2)\n")] if n == "+" else d))
+check("сверка: файл, которого нет в описи, не ставится", r.returncode == 1 and not os.path.exists(os.path.join(S2, ".claude/hooks/podlozhen.py")) and os.path.isfile(os.path.join(S2, ".claude/hooks/hook.py")), (r.stdout, r.stderr))
+S3 = home("S3"); r = bk(S3, "restore", "--file", remake("poteryan.tar.gz", lambda n, d: None if n == CH else d))
+check("сверка: файл из описи пропал из архива — сказано, какой, код не 0", r.returncode == 1 and "в архиве нет: 1" in r.stdout and "chats/555000111.md" in r.stdout, r.stdout)
+def bez_summ(n, d):
+    if n != "mila/MANIFEST.json": return d
+    m = json.loads(d); m.pop("files", None); return json.dumps(m, ensure_ascii=False).encode()
+S4 = home("S4"); r = bk(S4, "restore", "--file", remake("staraya.tar.gz", bez_summ))
+check("копия старого вида (опись без сумм) ставится, и об этом сказано", r.returncode == 0 and "без сумм" in r.stdout and os.path.isfile(os.path.join(S4, TG + "chats/555000111.md")), r.stdout)
+S5 = home("S5"); r = bk(S5, "restore", "--file", remake("bitaya-opis.tar.gz", lambda n, d: b"{bitaya" if n == "mila/MANIFEST.json" else d))
+check("опись не читается — не ставится ничего", r.returncode == 1 and not os.path.exists(os.path.join(S5, ".claude")), (r.stdout, r.stderr))
 # 7. не наша копия
 NOT = os.path.join(T, "not.tar.gz")
 with tarfile.open(NOT, "w:gz") as t:

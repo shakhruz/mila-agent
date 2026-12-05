@@ -24,6 +24,7 @@
 """
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -482,10 +483,21 @@ def cmd_restore(src, key=None, dry_run=False):
             if "mila/MANIFEST.json" not in [m.name for m in members]:
                 print("🔴 restore: это не копия mila backup (нет mila/MANIFEST.json). Архив выгрузки ставит mila restore", file=sys.stderr)
                 return 1
+            try:
+                man = json.load(tar.extractfile("mila/MANIFEST.json"))
+                sums = man.get("files") if isinstance(man, dict) else None
+            except (ValueError, KeyError, AttributeError):
+                print("🔴 restore: опись копии не читается — не ставлю ничего", file=sys.stderr)
+                return 1
+            if not isinstance(sums, dict):
+                sums = None                                      # копия старого вида, без сумм: ставим, но говорим об этом
+            checked = 0
+            seen = set()
             for m in members:
                 parts = m.name.split("/")
                 if m.name == "mila/MANIFEST.json" or m.isdir():
                     continue
+                seen.add(m.name)
                 k = parts[1] if len(parts) > 1 else ""
                 rel = "/".join(parts[2:])
                 if (not m.isfile() or parts[0] != "mila" or k not in where or ".." in parts or "" in parts
@@ -495,6 +507,12 @@ def cmd_restore(src, key=None, dry_run=False):
                     continue
                 dst = os.path.join(where[k], rel) if rel else where[k]
                 data = tar.extractfile(m).read()
+                if sums is not None:
+                    if sums.get(m.name) != hashlib.sha256(data).hexdigest():      # файла нет в описи или он не тот, что записан
+                        done["refused"] += 1
+                        print("  отказ (не сходится с описью копии): %s" % m.name, file=sys.stderr)
+                        continue
+                    checked += 1
                 if os.path.lexists(dst):
                     if os.path.isfile(dst) and not os.path.islink(dst) and open(dst, "rb").read() == data:
                         done["same"] += 1
@@ -512,13 +530,19 @@ def cmd_restore(src, key=None, dry_run=False):
                     with open(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700 if m.mode & 0o100 else 0o600), "wb") as f:
                         f.write(data)
                     os.utime(dst, (m.mtime, m.mtime))
+        lost = sorted(set(sums) - seen) if sums is not None else []
         print("%s восстановление%s: положено %d, уже на месте %d, расхождений %d, отказов %d"
-              % ("🟢" if not done["refused"] else "🟡", " (проба, на диск не писала)" if dry_run else "",
+              % ("🟢" if not done["refused"] and not lost else "🟡", " (проба, на диск не писала)" if dry_run else "",
                  done["placed"], done["same"], done["conflict"], done["refused"]))
+        if sums is None:
+            print("   опись без сумм (копия старого вида) — сверка файлов с описью пропущена")
+        else:
+            print("   сверено с описью: %d из %d%s" % (checked, len(sums), "" if not lost else " · в архиве нет: %d (%s%s)"
+                  % (len(lost), ", ".join(lost[:3]), " …" if len(lost) > 3 else "")))
         if done["conflict"] and not dry_run:
             print("   расхождения не тронуты; версии из копии — %s" % side)
         print("   в копии нет секретов — введите заново: токен бота, вход в Claude, ключи сервисов; затем mila doctor")
-        return 0 if not done["refused"] else 1
+        return 0 if not done["refused"] and not lost else 1
     finally:
         if tmpdir:
             shutil.rmtree(tmpdir, ignore_errors=True)
@@ -546,6 +570,7 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
     added = 0
     cleaned = 0
     skipped = []
+    sums = {}          # путь в архиве → sha256 того, что записано: восстановление сверяет каждый файл с описью
     try:
         with tarfile.open(tmp, "w:gz") as tar:
             for key, src, why in ITEMS:
@@ -580,6 +605,7 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
                     info.mode = 0o700 if os.access(abs_path, os.X_OK) else 0o600   # a hook or a script must stay runnable after a restore
                     info.mtime = int(os.path.getmtime(abs_path))
                     tar.addfile(info, io.BytesIO(raw))
+                    sums[info.name] = hashlib.sha256(raw).hexdigest()
                 manifest["items"].append({"key": key, "source": src,
                                           "bytes": path_size(src, key, (out_dir,)), "why": why})
                 added += 1
@@ -587,6 +613,7 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
             manifest["secrets_removed"] = cleaned
             manifest["skipped_total"] = len(skipped)
             manifest["skipped"] = skipped[:SKIPPED_SHOWN]
+            manifest["files"] = sums
             info = tarfile.TarInfo("mila/MANIFEST.json")
             blob = json.dumps(manifest, ensure_ascii=False, indent=1).encode()
             info.size = len(blob)
