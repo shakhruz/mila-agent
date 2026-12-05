@@ -66,6 +66,30 @@ ITEMS = [
      "таблица цен"),
 ]
 
+# Рабочая папка и память сессии — то, что Мила знает о деле и о человеке. Без них копия возвращает журналы и навыки,
+# а на новой машине Мила ничего не помнит (репетиция восстановления: 0 из 5 проверочных файлов).
+WORK = os.environ.get("MILA_WORK") or os.path.expanduser("~/work")
+ITEMS += [
+    ("work",         WORK,
+     "рабочая папка: память, планы, документы, журнал дел"),
+    ("memory",       os.path.join(CLAUDE_DIR, "projects"),
+     "память сессии (projects/*/memory), без транскриптов"),
+]
+# Чего в каталогах не берём: служебное (собирается заново) и места, где лежат ключи.
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".cache", "venv", ".venv"}
+KEY_DIRS = {"secrets", ".ssh", ".gnupg", ".aws"}
+SKIPPED_SHOWN = 200   # сколько пропущенных называем в описи поимённо; счёт — полный
+
+
+def max_file_bytes():
+    """Потолок на один файл каталога (МБ, MILA_BACKUP_MAX_FILE_MB, по умолчанию 50): файл читается в память целиком,
+    а видео и выгрузки в рабочей папке раздувают копию. Пропущенное не теряется молча — оно названо в описи."""
+    try:
+        return max(1, int(os.environ.get("MILA_BACKUP_MAX_FILE_MB", "50"))) * 1024 * 1024
+    except ValueError:
+        return 50 * 1024 * 1024
+
+
 # Не кладём никогда. Не «забыли», а решили.
 NEVER = [
     (os.path.join(STATE, ".env"), "токен бота"),
@@ -124,15 +148,56 @@ FIELD_RX = {rx for rx, kind in SECRET_PATTERNS if kind in ("json-key-field", "en
 CUT_BY_FIELD = {}   # field name → how many values were cut: a false cut is seen in the report, not discovered later
 
 
-def walk_files(src):
-    """(абсолютный путь, путь внутри архива) для файла или всего каталога."""
+def _never_name(base):
+    """Имена, которые в копию не кладутся и из копии не ставятся."""
+    low = base.lower()
+    return (base in (".env", ".credentials.json", ".netrc") or low.startswith(".env.") or low.startswith("id_rsa")
+            or low.startswith("id_ed25519") or low.endswith((".key", ".pem", ".p12", ".pfx")))
+
+
+def walk_files(src, key=None, skipped=None, avoid=()):
+    """(абсолютный путь, путь внутри архива) для файла или всего каталога. В каталоге: служебные папки и папки с ключами
+    не обходим, ссылки не берём, файл больше потолка и файл с секретным именем пропускаем. skipped — список, куда
+    дописывается пропущенное ({"path", "bytes", "why"}); avoid — каталоги, которые нельзя брать (сама папка копий)."""
     if os.path.isfile(src):
         yield src, ""
         return
-    for root, _dirs, files in os.walk(src):
+    limit = max_file_bytes()
+    avoid = {os.path.realpath(a) for a in avoid if a}
+
+    def note(path, size, why):
+        if skipped is not None:
+            skipped.append({"path": "%s/%s" % (key or "", os.path.relpath(path, src)), "bytes": size, "why": why})
+
+    for root, dirs, files in os.walk(src):
+        depth = 0 if root == src else os.path.relpath(root, src).count(os.sep) + 1
+        keep = []
+        for d in sorted(dirs):
+            full = os.path.join(root, d)
+            if os.path.islink(full) or d in SKIP_DIRS or os.path.realpath(full) in avoid:
+                continue
+            if key == "memory" and depth == 1 and d != "memory":      # в проекте берём только его память, не транскрипты
+                continue
+            if d.lower() in KEY_DIRS:
+                note(full, 0, "папка с ключами")
+                continue
+            keep.append(d)
+        dirs[:] = keep
+        if key == "memory" and depth < 2:
+            continue
         for name in sorted(files):
             p = os.path.join(root, name)
             if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            if _never_name(name):
+                note(p, 0, "секретное имя")
+                continue
+            try:
+                size = os.path.getsize(p)
+            except OSError:
+                continue
+            if size > limit:
+                note(p, size, "больше %d МБ" % (limit // (1024 * 1024)))
                 continue
             yield p, os.path.relpath(p, src)
 
@@ -177,16 +242,14 @@ def human_size(n):
     return "%.1f ТБ" % n
 
 
-def path_size(p):
-    if os.path.isfile(p):
-        return os.path.getsize(p)
+def path_size(p, key=None, avoid=()):
+    """Сколько байт уйдёт в копию: тем же обходом, что и сама копия (пропущенное не считается)."""
     total = 0
-    for root, _dirs, files in os.walk(p):
-        for f in files:
-            try:
-                total += os.path.getsize(os.path.join(root, f))
-            except OSError:
-                pass
+    for f, _rel in walk_files(p, key, None, avoid):
+        try:
+            total += os.path.getsize(f)
+        except OSError:
+            pass
     return total
 
 
@@ -246,9 +309,12 @@ def cmd_status(out_dir, target=None):
     total = 0
     for key, path, why in ITEMS:
         if os.path.exists(path):
-            size = path_size(path)
+            size = path_size(path, key, (out_dir,))
             total += size
-            print("  🟢 %-10s %8s  %s" % (key, human_size(size), why))
+            miss = []
+            for _f in walk_files(path, key, miss, (out_dir,)):
+                pass
+            print("  🟢 %-10s %8s  %s%s" % (key, human_size(size), why, " · пропускается: %d" % len(miss) if miss else ""))
         else:
             missing.append(key)
             print("  ⚪ %-10s %8s  %s" % (key, "нет", why))
@@ -322,7 +388,7 @@ def _reserve_bytes():
 def space_check(out_dir, items=None, disk_usage=None, copies=1):
     """Хватит ли места: данные без сжатия (верхняя граница архива) + запас. → (можно, нужно, свободно).
     28.11 общий диск сервера заполнила копия без такой проверки — копия не должна сама уронить машину."""
-    data = sum(path_size(src) for _k, src, _w in (ITEMS if items is None else items) if os.path.exists(src))
+    data = sum(path_size(src, k, (out_dir,)) for k, src, _w in (ITEMS if items is None else items) if os.path.exists(src))
     need = data * copies + _reserve_bytes()          # с шифрованием на время записи лежат и открытый, и зашифрованный
     free = (disk_usage or shutil.disk_usage)(out_dir).free
     return free >= need, need, free
@@ -380,11 +446,6 @@ def cmd_decrypt(src, key, out):
     return 0
 
 
-def _never_name(base):
-    """Имена, которые в копию не кладутся и из копии не ставятся (тот же список, что в cmd_run)."""
-    return base in (".env", ".credentials.json") or base.endswith(".key")
-
-
 def cmd_restore(src, key=None, dry_run=False):
     """Копия → дом на новой машине. Берёт архив этой же команды (.tar.gz или .cms с закрытым ключом клиента),
     раскладывает по тем же местам, откуда он собран. Существующий файл не перезаписывается: совпал — пропуск,
@@ -403,7 +464,7 @@ def cmd_restore(src, key=None, dry_run=False):
                 return rc
             src = plain
         where = {k: p for k, p, _w in ITEMS}
-        single = {k for k, p, _w in ITEMS if os.path.splitext(p)[1]}   # разделы-файлы: settings.json, CHATS.md…
+        single = {k for k, p, _w in ITEMS if os.path.splitext(p)[1] and k not in ("work", "memory")}   # разделы-файлы: settings.json, CHATS.md…
         side = os.path.join(CLAUDE_DIR, "mila-restore", datetime.now().strftime("%Y%m%d-%H%M%S"), "conflicts")
         done = {"placed": 0, "same": 0, "conflict": 0, "refused": 0}
         try:
@@ -479,6 +540,7 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
 
     added = 0
     cleaned = 0
+    skipped = []
     try:
         with tarfile.open(tmp, "w:gz") as tar:
             for key, src, why in ITEMS:
@@ -490,11 +552,14 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
                 # лежит внутри settings.json, ключ, присланный клиентом, — внутри
                 # журнала, а переписанный руками — внутри карточки чата. Раньше всё
                 # это уезжало по scp под подписью «секреты исключены».
-                for abs_path, rel in walk_files(src):
-                    base = os.path.basename(abs_path)
-                    if base in (".env", ".credentials.json") or base.endswith(".key"):
+                for abs_path, rel in walk_files(src, key, skipped, (out_dir,)):
+                    if _never_name(os.path.basename(abs_path)):
                         continue
-                    raw = open(abs_path, "rb").read()
+                    try:
+                        raw = open(abs_path, "rb").read()
+                    except OSError as e:   # файл без права чтения — не «диск кончился»: называем и идём дальше
+                        skipped.append({"path": "%s/%s" % (key, rel), "bytes": 0, "why": "не читается: %s" % e.strerror})
+                        continue
                     try:
                         text = raw.decode("utf-8")
                     except UnicodeDecodeError:
@@ -511,10 +576,12 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
                     info.mtime = int(os.path.getmtime(abs_path))
                     tar.addfile(info, io.BytesIO(raw))
                 manifest["items"].append({"key": key, "source": src,
-                                          "bytes": path_size(src), "why": why})
+                                          "bytes": path_size(src, key, (out_dir,)), "why": why})
                 added += 1
 
             manifest["secrets_removed"] = cleaned
+            manifest["skipped_total"] = len(skipped)
+            manifest["skipped"] = skipped[:SKIPPED_SHOWN]
             info = tarfile.TarInfo("mila/MANIFEST.json")
             blob = json.dumps(manifest, ensure_ascii=False, indent=1).encode()
             info.size = len(blob)
@@ -533,6 +600,9 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
     print("🟢 %s" % path)
     print("   %s · частей: %d · вырезано секретов: %d"
           % (human_size(size), added, cleaned))
+    if skipped:        # пропущенное не теряется молча: счёт и первые имена — здесь, список — в описи архива
+        print("   пропущено файлов и папок: %d (список — mila/MANIFEST.json): %s%s"
+              % (len(skipped), "; ".join("%s — %s" % (x["path"], x["why"]) for x in skipped[:3]), " …" if len(skipped) > 3 else ""))
     if CUT_BY_FIELD:   # by field name: a client's field cut by mistake shows here
         print("   по именам полей: " + ", ".join("%s ×%d" % kv for kv in sorted(CUT_BY_FIELD.items())))
 
