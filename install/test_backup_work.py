@@ -37,6 +37,11 @@ put(A, "work/.git/config", "[core]\n"); put(A, "work/node_modules/x/index.js", "
 put(A, "work/razvitie/__pycache__/m.pyc", b"\x00\x01"); put(A, "work/secrets/dostup.txt", "выдуманный доступ\n")
 put(A, "work/.env", "выдуманный файл секретов\n"); put(A, "work/klient.pem", "выдуманный сертификат\n"); put(A, "work/id_rsa", "x\n")
 put(A, "work/video/bolshoe.bin", b"\x00" * (2 * 1024 * 1024 + 10)); put(A, "work/video/maloe.bin", b"\x01" * 1024)
+BARE = "z9" * 20                                                                                  # голый ключ одной строкой — собирается в тесте
+NAMES = ["github.env", "cloudflare.env", "prod.env", "credentials.json", "secrets.json", "token.txt", "Secrets-Prod.YAML", "credentials-google.json", "bot_token_new.txt", "STAGE.ENV", "Klient-X.PEM"]
+for nm in NAMES: put(A, "work/dostupy/" + nm, BARE + "\n")
+OKNAMES = ["environment.md", "tokenizer.py", "secretary.md", "credentials-howto.md"]              # похожие имена без ключей — берём
+for nm in OKNAMES: put(A, "work/dostupy/" + nm, "обычный файл\n")
 os.symlink("/etc/hostname", os.path.join(A, "work/ssylka.md")); os.symlink(os.path.join(A, ".claude"), os.path.join(A, "work/ssylka-papka"))
 put(A, "work/zametka-s-klyuchom.md", "заметка\nAPI_TOKEN=" + "q7" * 14 + "\nконец заметки\n")   # секрет внутри заметки — собирается в тесте
 def pair(name):
@@ -64,6 +69,10 @@ check("малый файл рядом с большим приехал", os.path
 z = open(os.path.join(B, "work/zametka-s-klyuchom.md"), encoding="utf-8").read() if os.path.isfile(os.path.join(B, "work/zametka-s-klyuchom.md")) else ""
 check("секрет внутри заметки рабочей папки вырезан, заметка осталась", "заметка" in z and "конец заметки" in z and "q7q7" not in z, z)
 
+dost = sorted(os.listdir(os.path.join(B, "work/dostupy"))) if os.path.isdir(os.path.join(B, "work/dostupy")) else []
+check("файлы с ключами по имени (*.env, credentials*.json, secrets*.json/yaml, *token*.txt) не приехали; голого ключа в доме Б нет",
+      not [x for x in dost if x in NAMES] and not [f for f in allB if os.path.isfile(os.path.join(B, f)) and BARE.encode() in open(os.path.join(B, f), "rb").read()], dost)
+check("похожие имена без ключей приехали (environment.md, tokenizer.py, secretary.md, credentials-howto.md)", all(x in dost for x in OKNAMES), dost)
 # — опись: пропущенное названо
 plain = os.path.join(T, "a.tar.gz"); r = bk(B, "decrypt", "--file", CMS[0], "--key", KEY, "--dest", plain)
 with tarfile.open(plain) as t:
@@ -71,6 +80,7 @@ with tarfile.open(plain) as t:
 sk = {x["path"]: x["why"] for x in man.get("skipped", [])}
 check("опись: большой файл назван с размером и причиной", any(p.endswith("video/bolshoe.bin") and "больше 2 МБ" in w for p, w in sk.items()) and [x for x in man["skipped"] if x["path"].endswith("bolshoe.bin")][0]["bytes"] > 2 * 1024 * 1024, sk)
 check("опись: папка с ключами и секретные имена названы (без содержимого)", any(p.endswith("work/secrets") for p in sk) and sum(1 for p, w in sk.items() if w == "секретное имя") >= 3 and "выдуманный" not in json.dumps(man, ensure_ascii=False), sk)
+check("опись: все файлы с ключами по имени (в любом регистре) названы «секретное имя»", all(any(p.endswith("dostupy/" + nm) and w == "секретное имя" for p, w in sk.items()) for nm in NAMES), sorted(sk))
 check("опись: полный счёт пропущенного и разделы work и memory", man.get("skipped_total") == len(man["skipped"]) >= 5 and {"work", "memory"} <= {i["key"] for i in man["items"]}, (man.get("skipped_total"), [i["key"] for i in man["items"]]))
 check("в архиве нет ни транскрипта, ни ключей, ни папки копий", not [x for x in names if any(y in x for y in ("sessiya-1", "secrets/", ".env", ".pem", "id_rsa", "kopii", ".git/"))], names)
 
