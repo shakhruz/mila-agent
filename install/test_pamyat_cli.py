@@ -39,6 +39,8 @@ put(mA, "komanda/dostup.md", "ключ сервиса для команды: " +
 rc, s, _ = run(eA, "sync"); rc2, s2, _ = run(eA, "status")
 check("секрет: событие не отдано, карточка переведена в local-only, status: held 1 и строка «не отдано: 1 (секрет)»", s["sync"]["sent"] == 0 and s2["held"] == 1 and "не отдано: 1 (секрет)" in s2.get("held_note", "") and "komanda/dostup.md (api-key)" in s2["held_note"], (s, s2))
 run(eB, "sync"); check("на втором устройстве карточки с секретом нет", not os.path.exists(os.path.join(mB, "komanda", "dostup.md")), os.listdir(mB))
+stA = json.load(open(os.path.join(hA, "pamyat", "state.json"))); jA = [json.loads(l) for l in open(os.path.join(hA, "pamyat", "journal.jsonl"))]
+check("карточка с секретом переведена в local-only — и в состоянии, и у её события (следующая версия тоже не уйдёт)", stA["vis"].get("komanda/dostup.md") == "local-only" and all(e["vis"] == "local-only" for e in jA if e["key"] == "komanda/dostup.md"), (stA.get("vis"), [e["vis"] for e in jA if e["key"] == "komanda/dostup.md"]))
 put(mA, "komanda/reglament.md", "регламент команды: отчёт по пятницам\n"); run(eA, "scan"); run(eA, "vis", "komanda/reglament.md", "team"); rc, s, _ = run(eA, "sync")
 check("обычная team-карточка рядом — уходит (сторож не глушит всё подряд)", s["sync"]["sent"] >= 1, s)
 rc, s, _ = run(eA, "project"); check("project без изменений — код 0, счёт есть", rc == 0 and "projected" in s, s)
