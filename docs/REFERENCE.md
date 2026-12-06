@@ -423,7 +423,9 @@ line is the verdict: green means it would restore in full (N files, N of N by th
 yellow means there is something to say (older than 26 hours, an old copy without
 checksums, or encrypted — without the client's key only the file's integrity can be
 checked here; the client runs `verify --key` on their side), red means it would not
-restore and exits 1, which is the line worth sending to the owner. Each rehearsal leaves a
+restore and exits 1, which is the line worth sending to the owner. `--write` makes it a
+full rehearsal: the copy is really laid out into a temporary home (only if the disk keeps its
+reserve), every written file is checked against the list, and the home is removed. Each rehearsal leaves a
 mark next to the archives, and `mila backup status` shows when the copy last «would have
 restored» and how the last rehearsal ended. A copy nobody has ever tried to open is a hope,
 not a backup.

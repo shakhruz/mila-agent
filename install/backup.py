@@ -21,7 +21,7 @@
   backup.py run --out DIR   # положить в конкретное место
   backup.py list            # какие архивы есть
   backup.py restore --file АРХИВ [--key КЛЮЧ] [--dry-run]   # на новой машине: разложить копию по местам
-  backup.py verify [--file АРХИВ] [--key КЛЮЧ]   # репетиция: восстановится ли последняя копия (во временном доме, без записи)
+  backup.py verify [--file АРХИВ] [--key КЛЮЧ] [--write]   # репетиция: восстановится ли последняя копия (во временном доме; --write — с настоящей записью)
 """
 import argparse
 import contextlib
@@ -672,11 +672,11 @@ def _verify_status_line(out_dir, latest=None):
     return "%s Последняя репетиция %s: копия %s %s (%s)%s%s" % (mark, t.strftime("%d.%m %H:%M"), name, word, m.get("line", "")[:80], stale, other)
 
 
-def cmd_verify(out_dir, file=None, key=None):
+def cmd_verify(out_dir, file=None, key=None, write=False):
     """Как _verify_inner, плюс отметка рядом с архивами: первая строка вердикта и цвет — status их покажет."""
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        rc = _verify_inner(out_dir, file, key)
+        rc = _verify_inner(out_dir, file, key, write)
     text = buf.getvalue()
     sys.stdout.write(text)
     first = (text.strip().splitlines() or [""])[0]
@@ -686,7 +686,39 @@ def cmd_verify(out_dir, file=None, key=None):
     return rc
 
 
-def _verify_inner(out_dir, file=None, key=None):
+def _archive_bytes(path):
+    """Сколько места займёт копия разложенной: сумма размеров файлов в архиве (без сжатия)."""
+    try:
+        with tarfile.open(path, "r:gz") as tar:
+            return sum(m.size for m in tar.getmembers() if m.isfile())
+    except (tarfile.TarError, OSError, EOFError):
+        return 0
+
+
+def _check_written(home, where):
+    """После настоящей записи: каждый файл во временном доме читается и его sha256 сходится с описью копии.
+    Проба без записи этого не доказывает — права, место, длинные пути проверяются только настоящей записью."""
+    bad = []; n = 0
+    try:
+        man = json.load(open(os.path.join(home, "MANIFEST.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0, ["опись не сохранилась рядом с временным домом"]
+    for arch_name, digest in (man.get("files") or {}).items():
+        parts = arch_name.split("/")
+        k = parts[1] if len(parts) > 1 else ""; rel = "/".join(parts[2:])
+        if k not in where:
+            continue
+        dst = os.path.join(where[k], rel) if rel else where[k]
+        try:
+            if hashlib.sha256(open(dst, "rb").read()).hexdigest() != digest:
+                bad.append(arch_name)
+        except OSError:
+            bad.append(arch_name)
+        n += 1
+    return n, bad
+
+
+def _verify_inner(out_dir, file=None, key=None, write=False):
     """Репетиция восстановления: восстановится ли копия, на которую рассчитывают. Берёт последнюю копию из папки
     (или --file), раскладывает её в пустой временный дом ПРОБОЙ — на диск ничего не пишет, свой дом не трогает —
     и сверяет каждый файл с описью. Первая строка — вердикт: 🟢 восстановится · 🟡 есть что сказать · 🔴 не восстановится
@@ -728,12 +760,27 @@ def _verify_inner(out_dir, file=None, key=None):
     if rc:
         print("🔴 копия %s: не расшифровалась — не тот ключ или файл повреждён" % about)
         return 1
-    home = tempfile.mkdtemp(prefix="mila-verify-")               # пустой дом: всё из копии должно «лечь»; на диск не пишем
+    home = tempfile.mkdtemp(prefix="mila-verify-")               # пустой дом: всё из копии должно «лечь»; без --write на диск не пишем
+    written = None
     try:
         where = {k: os.path.join(home, k, os.path.basename(p)) for k, p, _w in ITEMS}
         single = {k for k, p, _w in ITEMS if os.path.splitext(p)[1] and k not in ("work", "memory")}
+        dry = True
+        if write:   # VERIFY-WRITE: настоящая запись во временный дом — только если после неё на диске останется положенное людям
+            need_b = _archive_bytes(plain); du = shutil.disk_usage(home)
+            if du.free - need_b >= _min_free_bytes(du.total):
+                dry = False
+            else:
+                notes.append("места для полной репетиции нет (нужно %s, свободно %s) — выполнена проба без записи" % (human_size(need_b + _min_free_bytes(du.total)), human_size(du.free)))
         with open(os.devnull, "w") as dn, contextlib.redirect_stderr(dn):   # отказы — в счёт, не на экран
-            r = _restore_into(plain, where, single, os.path.join(home, "conflicts"), True)
+            r = _restore_into(plain, where, single, os.path.join(home, "conflicts"), dry)
+        if not dry and "error" not in r:
+            try:
+                with tarfile.open(plain, "r:gz") as tar:
+                    open(os.path.join(home, "MANIFEST.json"), "wb").write(tar.extractfile("mila/MANIFEST.json").read())
+            except (tarfile.TarError, OSError, KeyError):
+                pass
+            written = _check_written(home, where)
     finally:
         shutil.rmtree(home, ignore_errors=True)
         if tmpdir:
@@ -749,13 +796,16 @@ def _verify_inner(out_dir, file=None, key=None):
         bad.append("в архиве нет %d из описи (%s%s)" % (len(lost), ", ".join(lost[:3]), " …" if len(lost) > 3 else ""))
     if r["total"] is None:
         notes.append("опись без сумм (копия старого вида) — целость файлов не проверить")
+    if written is not None and written[1]:
+        bad.append("после настоящей записи не сошлись с описью %d (%s%s)" % (len(written[1]), ", ".join(written[1][:3]), " …" if len(written[1]) > 3 else ""))
     if bad:
         print("🔴 копия %s: не восстановится целиком — %s" % (about, "; ".join(bad)))
         return 1
-    print("%s копия %s: восстановится — файлов %d, по описи %s%s"
+    print("%s копия %s: восстановится — файлов %d, по описи %s%s%s"
           % ("🟡" if notes else "🟢", about, done["placed"], "%d из %d" % (r["checked"], r["total"]) if r["total"] is not None else "—",
+             "; записано во временный дом %d, на диске сошлись все" % written[0] if written is not None else "",
              "; " + "; ".join(notes) if notes else ""))
-    print("   (проба во временном доме, на диск не писала; целость по описи — не подлинность)")
+    print("   (%s; целость по описи — не подлинность)" % ("полная репетиция: временный дом записан, проверен и убран" if written is not None else "проба во временном доме, на диск не писала"))
     return 0
 
 
@@ -1005,6 +1055,7 @@ def main():
     ap.add_argument("--file", help="decrypt, restore, verify: какой архив взять (.cms или .tar.gz)")
     ap.add_argument("--key", help="decrypt, restore, verify: закрытый ключ клиента (PEM)")
     ap.add_argument("--dry-run", action="store_true", help="restore: показать счёт, на диск не писать")
+    ap.add_argument("--write", action="store_true", help="verify: полная репетиция — настоящая запись во временный дом (место проверяется), потом сверка и уборка")
     ap.add_argument("--dest", help="decrypt: куда положить открытый архив")
     args = ap.parse_args()
 
@@ -1024,7 +1075,7 @@ def main():
             return 2
         return cmd_restore(os.path.expanduser(args.file), args.key, args.dry_run)
     if args.command == "verify":
-        return cmd_verify(out, args.file, args.key)
+        return cmd_verify(out, args.file, args.key, args.write)
     return cmd_list(out)
 
 

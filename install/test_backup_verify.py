@@ -14,9 +14,9 @@ if not shutil.which("openssl"):
 TMP = os.path.join(T, "tmp"); os.makedirs(TMP)
 def home(name):
     h = os.path.join(T, name); os.makedirs(h); return h
-def bk(h, *a):
+def bk(h, *a, **over):
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "TELEGRAM_STATE_DIR", "MILA_BACKUP_TARGET", "MILA_BACKUP_ENCRYPT_TO", "MILA_WORK")}
-    env.update(HOME=h, MILA_BACKUP_RESERVE_MB="0", MILA_BACKUP_MIN_FREE_MB="0", TMPDIR=TMP)
+    env.update(HOME=h, MILA_BACKUP_RESERVE_MB="0", MILA_BACKUP_MIN_FREE_MB="0", TMPDIR=TMP); env.update(over)
     return subprocess.run([sys.executable, BK] + list(a), capture_output=True, text=True, env=env, preexec_fn=lambda: os.umask(0o022))   # umask как у обычного дома: права 600 должен давать код, не umask
 def put(h, rel, text, mode=0o600):
     p = os.path.join(h, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(text); os.chmod(p, mode); return p
@@ -82,6 +82,15 @@ bk(A, "verify", "--out", OUT); r = bk(A, "status", "--out", OUT)
 check("после verify по новой копии — снова 🟢 и имя новой", "🟢 Последняя репетиция" in r.stdout and os.path.basename(newer) in r.stdout, r.stdout[-400:])
 os.remove(newer); bk(A, "verify", "--out", OUT)
 
+# 1в. --write: настоящая запись во временный дом, сверка на диске, уборка; при нехватке места — проба без записи
+before_tmp = snapshot(TMP)
+r = bk(A, "verify", "--out", OUT, "--write")
+check("--write: 🟢, «записано во временный дом N, на диске сошлись все», полная репетиция", r.returncode == 0 and first(r).startswith("🟢") and "записано во временный дом %d, на диске сошлись все" % len(FILES) in first(r) and "полная репетиция" in r.stdout, (r.stdout, r.stderr))
+check("--write: временный дом убран, во TMPDIR ничего не осталось", snapshot(TMP) == before_tmp, snapshot(TMP))
+r = bk(A, "verify", "--out", OUT, "--write", MILA_BACKUP_MIN_FREE_MB=str(10 ** 9))
+check("--write при нехватке места: 🟡 «места для полной репетиции нет … проба без записи», код 0", r.returncode == 0 and first(r).startswith("🟡") and "места для полной репетиции нет" in first(r) and "проба без записи" in first(r), (r.stdout, r.stderr))
+r = bk(A, "verify", "--out", OUT)
+check("без --write — по-прежнему проба, «на диск не писала»", "на диск не писала" in r.stdout and "записано во временный дом" not in first(r), r.stdout)
 # 2. последняя — по времени, не по имени
 old = os.path.join(OUT, "mila-aaa-00000000-000000.tar.gz"); shutil.copy(PLAIN, old); os.utime(old, (time.time() - 40 * 3600,) * 2)
 r = bk(A, "verify", "--out", OUT)
@@ -93,6 +102,8 @@ os.remove(old)
 # 3. порча: файл в архиве подменён, опись прежняя
 BAD = os.path.join(T, "bad.tar.gz")
 rebuild(PLAIN, BAD, lambda name, d: d.replace(b"\xd1\x87\xd0\xb5\xd1\x82\xd0\xb2\xd0\xb5\xd1\x80\xd0\xb3", b"\xd0\xbf\xd1\x8f\xd1\x82\xd0\xbd\xd0\xb8\xd1\x86\xd1\x83") if name.endswith("555000111.md") else d)
+r = bk(A, "verify", "--file", BAD, "--out", OUT, "--write")
+check("подменённый файл и --write → 🔴 отказов 1 (негодное на диск не ложится), временный дом убран", r.returncode == 1 and "отказов 1" in first(r) and snapshot(TMP) == before_tmp, (first(r), snapshot(TMP)))
 r = bk(A, "verify", "--file", BAD, "--out", OUT)
 check("подменённый файл при прежней описи → 🔴 «не восстановится целиком», отказов 1, код 1", r.returncode == 1 and first(r).startswith("🔴") and "не восстановится" in first(r) and "отказов 1" in first(r), (r.stdout, r.stderr))
 r = bk(A, "status", "--out", OUT)
@@ -170,5 +181,14 @@ check("контроль: restore открытой копии в пустой д�
 check("контроль: в доме Б файлы те же", all(open(os.path.join(B, k), encoding="utf-8").read() == v for k, v in FILES.items()))
 r = bk(B, "restore", "--file", BAD)
 check("контроль: restore порченой копии — отказ назван в stderr, код 1", r.returncode == 1 and "не сходится с описью" in r.stderr, (r.stdout, r.stderr))
+# --write: несовпадение после настоящей записи (битый диск) — красное; снаружи не воспроизвести, поэтому в процессе с подставной сверкой
+import importlib, io, contextlib
+os.environ["MILA_BACKUP_MIN_FREE_MB"] = "0"; os.environ["MILA_BACKUP_RESERVE_MB"] = "0"   # иначе 10 % большого диска > свободного места → проба без записи
+sys.path.insert(0, H); B = importlib.import_module("backup")
+B._check_written = lambda home, where: (3, ["mila/work/NOW.md"])
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+    rc = B._verify_inner(OUT, PLAIN, None, True)
+check("--write: файл на диске не сошёлся с описью после записи → 🔴 «после настоящей записи не сошлись», код 1", rc == 1 and buf.getvalue().startswith("🔴") and "после настоящей записи не сошлись с описью 1" in buf.getvalue(), buf.getvalue()[:300])
 print("итог %d/%d" % (ok, n))
 sys.exit(0 if ok == n else 1)

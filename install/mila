@@ -330,7 +330,7 @@ mila tasks      start --kind post | done <id> [--outcome redo|complaint] | repor
 mila chats      rebuild the chat registry (--stale 14 lists quiet ones)
 mila owe        every open promise across all chats
 mila when       what time it is for each client, and who is in quiet hours
-mila backup     status | run | list | verify | restore — archive what cannot be recovered; verify = rehearse the restore
+mila backup     status | run | list | verify | restore — archive what cannot be recovered; verify = rehearse the restore (--write: for real, in a temporary home)
 mila export     [--out DIR] [--with-history] — export this Mila (no secrets) · mila export verify <archive>
 mila restore    <archive> [--dry-run] [--overwrite] — revive a Mila from an export archive
 mila note <id>  write to a chat card (--purpose --member --promise --done --note)
