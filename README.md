@@ -255,6 +255,7 @@ Channel diagnosis · ~/.claude/channels/telegram
 🟢 daemon             running, code: …/mila-telegram/receiver.ts
 🟢 permissions        telegram — 700, .env — 600, access.json — 600
 🟢 channel in session plugin MCP server is running
+🟡 backup             copy 06.12 03:10 exists, but a restore was never rehearsed — mila backup verify
 ```
 Server install: see [deploy/README.md](deploy/README.md).
 

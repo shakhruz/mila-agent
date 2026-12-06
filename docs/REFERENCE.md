@@ -102,7 +102,7 @@ Two things are deliberately separate from this repository:
 | `install/chat_note.py` | Writes into a chat card — purpose, participants, promises, notes. `mila owe` lists every open promise across all chats. |
 | `install/permission_policy.ts` + `permissions.example.json` | Decides what can be decided by rule, so a human is woken only for their own calls. |
 | `install/backup.py` | Archives what cannot be recovered: journals, chat cards, access list, skills. Starts with `status`, because a backup nobody has verified is a hope. `mila backup`. |
-| `install/doctor.py` | Why the bot is silent: token, privacy mode, access list, daemon, journal, bridge cursor, file permissions, whether the channel is actually attached to the session. `mila doctor`. |
+| `install/doctor.py` | Why the bot is silent: token, privacy mode, access list, daemon, journal, bridge cursor, file permissions, whether the channel is actually attached to the session, and whether the home has a fresh backup whose restore was rehearsed. `mila doctor`. |
 | `install/design_check.py` | Mechanical acceptance for a page: overflow at four widths, headline line count, box nesting, focus states, font coverage, theme tokens. |
 | `packs/content-expert/design-gates` | The rules behind that check — what is measured, why, and what is simply banned. |
 | `install/install.sh` | Puts all of the above where Claude Code looks for it. Backs up anything it would overwrite. |
@@ -193,7 +193,7 @@ terminal open for her.
 | `mila new`, `mila pick` | A fresh session in this folder; choose a session from the list. |
 | `mila birth` | First setup on a local web page: the bot, the Claude sign-in, pairing. |
 | `mila onboard` | The same three checked steps in the terminal; `--check` only reports. |
-| `mila doctor` | Full diagnosis: token, privacy mode, access, daemon, permissions. |
+| `mila doctor` | Full diagnosis: token, privacy mode, access, daemon, permissions, backup. |
 | `mila inbox` | Unread inbound messages, marked as seen once shown. |
 | `mila fix` | Restarts the receiver and leaves the session alone. |
 | `mila uninstall` | Takes her off this machine: stops her, removes the service, moves her token, sign-in and birth record to `~/.mila-removed/<date-time>/`. Her files are not deleted (the service file itself is removed; the install command writes it again). `--all` moves her home folder and her conversation history too, for a birth from an empty page. |

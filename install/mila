@@ -320,7 +320,7 @@ mila pick       choose a session from the list (--resume)
 mila status     the background service and the channel: receiver, bridge, journal
 mila birth      first setup on a local web page: bot token, Claude sign-in, pair with your bot (plain `mila` opens it until you are set up)
 mila onboard    the same three checked steps in the terminal (--check)
-mila doctor     full diagnosis: token, privacy mode, access, daemon, permissions
+mila doctor     full diagnosis: token, privacy mode, access, daemon, permissions, backup
 mila inbox      show unread inbound messages and mark them seen
 mila fix        restart the receiver (leaves the session alone)
 mila usage      token spend by day and model (--days 7 --by-model)
