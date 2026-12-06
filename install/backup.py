@@ -392,6 +392,7 @@ def cmd_status(out_dir, target=None):
     when = datetime.fromtimestamp(mtime).strftime("%d.%m %H:%M")
     print("Архивы: %d, последний %s (%s, %s)"
           % (len(rows), name, human_size(size), when))
+    print(_verify_status_line(out_dir))
     plain = [n for n, _s, _m in rows if n.endswith(".tar.gz")]
     if plain and any(n.endswith(".tar.gz.cms") for n, _s, _m in rows):
         print("🟡 Открытых копий (без шифрования, остались с прошлого): %d — backup.py их не трогает, удаляет их сам владелец." % len(plain))
@@ -616,9 +617,51 @@ def cmd_restore(src, key=None, dry_run=False):
 
 
 VERIFY_FRESH_H = 26   # копия старше — жёлтая строка: ночная копия не состоялась
+VERIFY_MARK = ".last-verify.json"   # отметка последней репетиции рядом с архивами: status показывает, когда копия «восстановилась бы»
+
+
+def _verify_mark(out_dir, verdict, name, line):
+    """Отметка рядом с архивами (0600): когда, какой вердикт, какая копия. status читает её; нет отметки — репетиции не было."""
+    try:
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        p = os.path.join(out_dir, VERIFY_MARK)
+        with open(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump({"t": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"), "verdict": verdict,
+                       "archive": name, "line": line[:300]}, f, ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def _verify_status_line(out_dir):
+    """Строка для status: последняя репетиция восстановления — когда и чем кончилась."""
+    try:
+        m = json.load(open(os.path.join(out_dir, VERIFY_MARK), encoding="utf-8"))
+        t = datetime.fromisoformat(m["t"])
+        age_h = (datetime.now(timezone.utc) - t.astimezone(timezone.utc)).total_seconds() / 3600.0
+    except (OSError, ValueError, KeyError, TypeError):
+        return "⚪ Репетиции восстановления не было: backup.py verify (ночью, после run)"
+    mark = {"green": "🟢", "yellow": "🟡", "red": "🔴"}.get(m.get("verdict"), "⚪")
+    word = {"green": "восстановилась бы", "yellow": "восстановилась бы, с оговоркой", "red": "НЕ восстановилась бы"}.get(m.get("verdict"), "итог неизвестен")
+    stale = " · репетиция старше 48 ч" if age_h > 48 else ""
+    name = m.get("archive") or "—"
+    return "%s Последняя репетиция %s: копия %s %s (%s)%s" % (mark, t.strftime("%d.%m %H:%M"), name, word, m.get("line", "")[:80], stale)
 
 
 def cmd_verify(out_dir, file=None, key=None):
+    """Как _verify_inner, плюс отметка рядом с архивами: первая строка вердикта и цвет — status их покажет."""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = _verify_inner(out_dir, file, key)
+    text = buf.getvalue()
+    sys.stdout.write(text)
+    first = (text.strip().splitlines() or [""])[0]
+    verdict = "green" if first.startswith("🟢") else "yellow" if first.startswith("🟡") else "red"
+    name = os.path.basename(os.path.expanduser(file)) if file else (first.split("копия ", 1)[1].split(" ", 1)[0] if "копия " in first else "")
+    _verify_mark(out_dir, verdict, name, first)
+    return rc
+
+
+def _verify_inner(out_dir, file=None, key=None):
     """Репетиция восстановления: восстановится ли копия, на которую рассчитывают. Берёт последнюю копию из папки
     (или --file), раскладывает её в пустой временный дом ПРОБОЙ — на диск ничего не пишет, свой дом не трогает —
     и сверяет каждый файл с описью. Первая строка — вердикт: 🟢 восстановится · 🟡 есть что сказать · 🔴 не восстановится

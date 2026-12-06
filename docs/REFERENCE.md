@@ -420,8 +420,10 @@ line is the verdict: green means it would restore in full (N files, N of N by th
 yellow means there is something to say (older than 26 hours, an old copy without
 checksums, or encrypted — without the client's key only the file's integrity can be
 checked here; the client runs `verify --key` on their side), red means it would not
-restore and exits 1, which is the line worth sending to the owner. A copy nobody has
-ever tried to open is a hope, not a backup.
+restore and exits 1, which is the line worth sending to the owner. Each rehearsal leaves a
+mark next to the archives, and `mila backup status` shows when the copy last «would have
+restored» and how the last rehearsal ended. A copy nobody has ever tried to open is a hope,
+not a backup.
 
 One thing to check on the receiving host: whether your existing backup covers
 that directory. Ours excluded the server's backups directory, so putting archives there

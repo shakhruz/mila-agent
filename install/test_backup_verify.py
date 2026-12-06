@@ -17,11 +17,13 @@ def home(name):
 def bk(h, *a):
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "TELEGRAM_STATE_DIR", "MILA_BACKUP_TARGET", "MILA_BACKUP_ENCRYPT_TO", "MILA_WORK")}
     env.update(HOME=h, MILA_BACKUP_RESERVE_MB="0", TMPDIR=TMP)
-    return subprocess.run([sys.executable, BK] + list(a), capture_output=True, text=True, env=env)
+    return subprocess.run([sys.executable, BK] + list(a), capture_output=True, text=True, env=env, preexec_fn=lambda: os.umask(0o022))   # umask как у обычного дома: права 600 должен давать код, не umask
 def put(h, rel, text, mode=0o600):
     p = os.path.join(h, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(text); os.chmod(p, mode); return p
-def snapshot(h):   # файлы и папки: пустой временный дом, забытый после пробы, — тоже след
-    return sorted(os.path.relpath(os.path.join(r, x), h) for r, ds, fs in os.walk(h) for x in ds + fs)
+def snapshot(h):   # файлы и папки: пустой временный дом, забытый после пробы, — тоже след; папки архивов — не дом (там отметка verify)
+    skip = ("copies", "copies0", "enc", "mila-backups")
+    return sorted(os.path.relpath(os.path.join(r, x), h) for r, ds, fs in os.walk(h) for x in ds + fs
+                  if not os.path.relpath(os.path.join(r, x), h).split(os.sep)[0] in skip)
 def first(r):
     return (r.stdout.strip().splitlines() or [""])[0]
 def rebuild(src, dst, edit):
@@ -47,12 +49,18 @@ put(A, TG + ".env", "выдуманный файл секретов\n")
 OUT = os.path.join(A, "copies")
 
 # 0. копий нет
+OUT0 = os.path.join(A, "copies0"); bk(A, "run", "--out", OUT0); r = bk(A, "status", "--out", OUT0)
+check("status с копией, но без репетиции: ⚪ «репетиции не было» с подсказкой verify", "Репетиции восстановления не было" in r.stdout and "verify" in r.stdout, (r.stdout[-400:], r.stderr[-400:]))
+bk(A, "verify", "--out", OUT0); m0 = os.path.join(OUT0, ".last-verify.json")
+check("первая отметка создаётся с правами 600", os.path.exists(m0) and oct(os.stat(m0).st_mode & 0o777) == "0o600", oct(os.stat(m0).st_mode & 0o777) if os.path.exists(m0) else "нет")
 r = bk(A, "verify", "--out", OUT)
 check("копий нет → 🔴 и код 1", r.returncode == 1 and first(r).startswith("🔴") and "копий нет" in r.stdout, (r.stdout, r.stderr))
 
 # 1. целая копия
 r = bk(A, "run", "--out", OUT); PLAIN = (glob.glob(os.path.join(OUT, "*.tar.gz")) or [""])[0]
 check("контроль: копия собрана", r.returncode == 0 and PLAIN, r.stderr)
+r = bk(A, "status", "--out", OUT)
+check("status после красной репетиции без копий: 🔴 «копия — НЕ восстановилась бы (копий нет…)»", "🔴 Последняя репетиция" in r.stdout and "копия — НЕ восстановилась бы" in r.stdout and "копий нет" in r.stdout, r.stdout[-500:])
 before_home, before_tmp = snapshot(A), snapshot(TMP)
 r = bk(A, "verify", "--out", OUT)
 check("целая копия → 🟢 «восстановится», файлов и опись N из N", r.returncode == 0 and first(r).startswith("🟢") and "восстановится" in first(r)
@@ -61,6 +69,11 @@ check("первая строка — вердикт одной строкой с
 check("свой дом не тронут, временный дом убран, во TMPDIR ничего не осталось", snapshot(A) == before_home and snapshot(TMP) == before_tmp, (snapshot(TMP), [p for p in snapshot(A) if p not in before_home]))
 check("в выводе сказано: проба, на диск не писала", "на диск не писала" in r.stdout, r.stdout)
 check("отказов на экране нет (чистая копия)", "отказ" not in r.stderr, r.stderr)
+mark = os.path.join(OUT, ".last-verify.json")
+check("отметка рядом с архивами: green, имя копии, права 600", os.path.exists(mark) and json.load(open(mark))["verdict"] == "green" and json.load(open(mark))["archive"] == os.path.basename(PLAIN) and oct(os.stat(mark).st_mode & 0o777) == "0o600", open(mark).read() if os.path.exists(mark) else "нет")
+r = bk(A, "status", "--out", OUT)
+check("status после репетиции: 🟢 «восстановилась бы» с именем копии", "🟢 Последняя репетиция" in r.stdout and "восстановилась бы" in r.stdout and os.path.basename(PLAIN) in r.stdout, r.stdout)
+check("отметка — не архив: в списке архивов её нет", "Архивы: 1," in r.stdout, r.stdout)
 
 # 2. последняя — по времени, не по имени
 old = os.path.join(OUT, "mila-aaa-00000000-000000.tar.gz"); shutil.copy(PLAIN, old); os.utime(old, (time.time() - 40 * 3600,) * 2)
@@ -73,8 +86,11 @@ os.remove(old)
 # 3. порча: файл в архиве подменён, опись прежняя
 BAD = os.path.join(T, "bad.tar.gz")
 rebuild(PLAIN, BAD, lambda name, d: d.replace(b"\xd1\x87\xd0\xb5\xd1\x82\xd0\xb2\xd0\xb5\xd1\x80\xd0\xb3", b"\xd0\xbf\xd1\x8f\xd1\x82\xd0\xbd\xd0\xb8\xd1\x86\xd1\x83") if name.endswith("555000111.md") else d)
-r = bk(A, "verify", "--file", BAD)
+r = bk(A, "verify", "--file", BAD, "--out", OUT)
 check("подменённый файл при прежней описи → 🔴 «не восстановится целиком», отказов 1, код 1", r.returncode == 1 and first(r).startswith("🔴") and "не восстановится" in first(r) and "отказов 1" in first(r), (r.stdout, r.stderr))
+r = bk(A, "status", "--out", OUT)
+check("status после красной репетиции: 🔴 «НЕ восстановилась бы»", "🔴 Последняя репетиция" in r.stdout and "НЕ восстановилась бы" in r.stdout, r.stdout)
+bk(A, "verify", "--out", OUT)   # вернуть зелёную отметку
 check("отказ не кричит в stderr построчно — всё в вердикте", "отказ (" not in r.stderr, r.stderr)
 
 # 4. пропажа: файла из описи в архиве нет
