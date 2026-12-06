@@ -409,6 +409,20 @@ bought. `--to` ships a copy over ssh, then asks the far side how big the file
 is: "scp exited zero" and "the file is there intact" are different claims, and
 they diverge silently. Locally it keeps a week, remotely thirty.
 
+```
+$ mila backup verify
+```
+
+A rehearsal of the restore, meant for a nightly schedule: the newest copy is laid out
+into an empty temporary home as a dry run — nothing is written, your own home is not
+touched — and every file is checked against the copy's own list of checksums. The first
+line is the verdict: green means it would restore in full (N files, N of N by the list),
+yellow means there is something to say (older than 26 hours, an old copy without
+checksums, or encrypted — without the client's key only the file's integrity can be
+checked here; the client runs `verify --key` on their side), red means it would not
+restore and exits 1, which is the line worth sending to the owner. A copy nobody has
+ever tried to open is a hope, not a backup.
+
 One thing to check on the receiving host: whether your existing backup covers
 that directory. Ours excluded the server's backups directory, so putting archives there
 would have kept them off the cloud copy entirely — the folder named "backups"

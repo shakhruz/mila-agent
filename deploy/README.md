@@ -109,8 +109,9 @@ dependency.
 
 ## What still needs deciding per client
 
-- **Backups.** `mila backup run` archives state and skills; schedule it daily
-  and, more importantly, decide where the archive goes. On the same disk it
+- **Backups.** `mila backup run` archives state and skills; schedule it daily,
+  with `mila backup verify` after it (a dry rehearsal of the restore: a red first
+  line is the one to forward to the owner) and, more importantly, decide where the archive goes. On the same disk it
   protects against mistakes, not against losing the machine — say which of the
   two you are selling them.
 - **Model routing.** Which model does the daily work — this changes the bill
