@@ -475,10 +475,15 @@ def check_scheduler(rep):
 BACKUP_UNIT, BACKUP_LABEL = "mila-backup.timer", "com.milagpt.backup"
 
 
+def _platform():
+    """Чей менеджер служб спрашивать: sys.platform; MILA_PLATFORM=darwin|linux — для тестов, чтобы ветка launchd проверялась и на Linux."""
+    return os.environ.get("MILA_PLATFORM") or sys.platform
+
+
 def backup_timer_installed():
     """Стоит ли ночной таймер копии (install.sh ставит его): systemd --user is-enabled или launchctl list. Ошибка — False."""
     try:
-        if sys.platform == "darwin":
+        if _platform() == "darwin":
             r = subprocess.run(["launchctl", "list", BACKUP_LABEL], capture_output=True, text=True, timeout=8)
         else:
             r = subprocess.run(["systemctl", "--user", "is-enabled", BACKUP_UNIT], capture_output=True, text=True, timeout=8)

@@ -9,7 +9,7 @@ def check(name, c, x=""):
     global ok, n; n += 1; ok += bool(c); print(("✅ " if c else "❌ ") + name + ("" if c else "  ← " + str(x)[:300]))
 HOME = os.path.join(T, "ivan"); WORK = os.path.join(HOME, "work"); OUT = os.path.join(HOME, "mila-backups")
 os.makedirs(os.path.join(WORK, "schedule")); os.makedirs(os.path.join(T, "state"))
-ENV = {k: v for k, v in os.environ.items() if k not in ("MILA_LANG", "LANG", "LC_ALL", "OWNER_JSON", "MILA_BACKUP_OUT")}
+ENV = {k: v for k, v in os.environ.items() if k not in ("MILA_LANG", "LANG", "LC_ALL", "OWNER_JSON", "MILA_BACKUP_OUT", "MILA_PLATFORM")}
 ENV.update(HOME=HOME, MILA_WORK=WORK, TELEGRAM_STATE_DIR=os.path.join(T, "state"), OWNER_JSON=os.path.join(T, "owner.json"), MILA_LANG="en", PYTHONDONTWRITEBYTECODE="1")
 def row(**env):
     r = subprocess.run([sys.executable, os.path.join(H, "doctor.py"), "--json"], capture_output=True, text=True, env=dict(ENV, **env), timeout=60)
@@ -30,10 +30,20 @@ try:
     check("задача про копию в Планировщике — подсказки нет, строка чистая", r["level"] == "ok" and r["fix"] == "", r)
     jobs({"id": "noch", "cron": "0 3 * * *", "text": "mila backup run", "enabled": False}); r = row(); check("задача на паузе не считается — подсказка снова есть", "No nightly backup" in r["fix"], r)
     jobs({"id": "utro", "cron": "0 9 * * *", "text": "план дня", "enabled": True}); r = row(); check("чужая задача без слова backup — подсказка есть", "No nightly backup" in r["fix"], r)
+    # The doctor asks the machine's own service manager: systemd --user on Linux, launchd on macOS — the stand-ins cover both,
+    # so the check means the same on a Linux runner and on a Mac (CI runs this on both).
     FB = os.path.join(T, "fakebin"); os.makedirs(FB, exist_ok=True)
-    open(os.path.join(FB, "systemctl"), "w").write('#!/bin/sh\ncase "$*" in *"is-enabled mila-backup.timer"*) echo enabled; exit 0;; esac\nexit 1\n'); os.chmod(os.path.join(FB, "systemctl"), 0o755)
-    r = row(PATH=FB + os.pathsep + os.environ.get("PATH", "")); check("ночной таймер mila-backup.timer включён (подставной systemctl) — подсказки нет без задачи в Планировщике", r["level"] == "ok" and r["fix"] == "", r)
-    open(os.path.join(FB, "systemctl"), "w").write('#!/bin/sh\nexit 1\n'); r = row(PATH=FB + os.pathsep + os.environ.get("PATH", "")); check("таймер не включён — подсказка снова", "No nightly backup" in r["fix"], r)
+    def stubs(on):
+        open(os.path.join(FB, "systemctl"), "w").write('#!/bin/sh\ncase "$*" in *"is-enabled mila-backup.timer"*) echo enabled; exit 0;; esac\nexit 1\n' if on else '#!/bin/sh\nexit 1\n')
+        open(os.path.join(FB, "launchctl"), "w").write('#!/bin/sh\ncase "$*" in *"list com.milagpt.backup"*) echo "{ }"; exit 0;; esac\nexit 1\n' if on else '#!/bin/sh\nexit 1\n')
+        os.chmod(os.path.join(FB, "systemctl"), 0o755); os.chmod(os.path.join(FB, "launchctl"), 0o755)
+    stubs(True); r = row(PATH=FB + os.pathsep + os.environ.get("PATH", "")); check("ночной таймер включён (подставные systemctl и launchctl) — подсказки нет без задачи в Планировщике", r["level"] == "ok" and r["fix"] == "", r)
+    stubs(False); r = row(PATH=FB + os.pathsep + os.environ.get("PATH", "")); check("таймер не включён — подсказка снова", "No nightly backup" in r["fix"], r)
+    # as on macOS, whatever the runner: MILA_PLATFORM=darwin makes the doctor take the launchd branch
+    stubs(True); r = row(PATH=FB + os.pathsep + os.environ.get("PATH", ""), MILA_PLATFORM="darwin"); check("как на macOS (launchd): подставной launchctl видит com.milagpt.backup — подсказки нет", r["level"] == "ok" and r["fix"] == "", r)
+    stubs(False); r = row(PATH=FB + os.pathsep + os.environ.get("PATH", ""), MILA_PLATFORM="darwin"); check("как на macOS: службы нет — подсказка есть", "No nightly backup" in r["fix"], r)
+    open(os.path.join(FB, "systemctl"), "w").write('#!/bin/sh\ncase "$*" in *"is-enabled mila-backup.timer"*) exit 0;; esac\nexit 1\n'); os.chmod(os.path.join(FB, "systemctl"), 0o755)
+    r = row(PATH=FB + os.pathsep + os.environ.get("PATH", ""), MILA_PLATFORM="darwin"); check("как на macOS systemctl не спрашивается: включённый «systemd» без launchd — подсказка есть", "No nightly backup" in r["fix"], r)
     mark("yellow", line="🟡 копия x: зашифрована — содержимое здесь не проверить"); r = row(); check("жёлтая репетиция — зелёная строка с оговоркой", r["level"] == "ok" and "caveat" in r["detail"], r)
     mark("red", line="🔴 копия x: не восстановится целиком — отказов 2"); r = row(); check("красная репетиция — bad, строка вердикта и что делать", r["level"] == "bad" and "red:" in r["detail"] and "отказов 2" in r["detail"] and "would not restore" in r["fix"], r)
     mark("green", age_h=60); r = row(); check("репетиция старше 48 ч — жёлтая «older than two days»", r["level"] == "warn" and "older than two days" in r["detail"], r)
