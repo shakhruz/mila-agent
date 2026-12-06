@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""doctor: the Backup row — no copies: yellow with «mila backup run»; a fresh copy and no rehearsal mark: yellow «never rehearsed»;
+a fresh copy and a fresh green mark: green; a red mark: bad; a stale copy or a stale rehearsal: yellow; the Scheduler hint appears
+only when no enabled job mentions «backup run/verify». A temp home, archives are empty files (the row looks at names, ages and the mark,
+not inside). Run: python3 test_doctor_backup.py"""
+import json, os, shutil, subprocess, sys, tempfile, time
+H = os.path.dirname(os.path.abspath(__file__)); T = tempfile.mkdtemp(prefix="doctor-backup-"); ok = n = 0
+def check(name, c, x=""):
+    global ok, n; n += 1; ok += bool(c); print(("✅ " if c else "❌ ") + name + ("" if c else "  ← " + str(x)[:300]))
+HOME = os.path.join(T, "ivan"); WORK = os.path.join(HOME, "work"); OUT = os.path.join(HOME, "mila-backups")
+os.makedirs(os.path.join(WORK, "schedule")); os.makedirs(os.path.join(T, "state"))
+ENV = {k: v for k, v in os.environ.items() if k not in ("MILA_LANG", "LANG", "LC_ALL", "OWNER_JSON", "MILA_BACKUP_OUT")}
+ENV.update(HOME=HOME, MILA_WORK=WORK, TELEGRAM_STATE_DIR=os.path.join(T, "state"), OWNER_JSON=os.path.join(T, "owner.json"), MILA_LANG="en", PYTHONDONTWRITEBYTECODE="1")
+def row(**env):
+    r = subprocess.run([sys.executable, os.path.join(H, "doctor.py"), "--json"], capture_output=True, text=True, env=dict(ENV, **env), timeout=60)
+    rows = [x for x in json.loads(r.stdout)["rows"] if x["name"] in ("Backup", "Копия")]
+    return rows[0] if len(rows) == 1 else {"level": "?", "detail": str(rows)[:200], "fix": ""}
+def archive(age_h=1, name="mila-ivan-20261206-031500.tar.gz"):
+    os.makedirs(OUT, exist_ok=True); p = os.path.join(OUT, name); open(p, "wb").close(); t = time.time() - age_h * 3600; os.utime(p, (t, t)); return p
+def mark(verdict="green", age_h=1, line="🟢 копия x: восстановится — файлов 9, по описи 9 из 9"):
+    t = time.localtime(time.time() - age_h * 3600)
+    json.dump({"t": time.strftime("%Y-%m-%dT%H:%M:%S", t) + "+05:00", "verdict": verdict, "archive": "x", "line": line}, open(os.path.join(OUT, ".last-verify.json"), "w"))
+def jobs(*js): json.dump({"jobs": list(js)}, open(os.path.join(WORK, "schedule", "jobs.json"), "w"))
+try:
+    r = row(); check("копий нет — жёлтая, «mila backup run», подсказка про Планировщик", r["level"] == "warn" and "no copies" in r["detail"] and "mila backup run" in r["fix"] and "Scheduler has no backup job" in r["fix"], r)
+    archive(); r = row(); check("свежая копия без отметки — жёлтая «never rehearsed», «mila backup verify»", r["level"] == "warn" and "never rehearsed" in r["detail"] and "mila backup verify" in r["fix"], r)
+    mark(); r = row(); check("свежая копия и свежая зелёная репетиция — зелёная «would restore», подсказка про Планировщик (задачи нет)", r["level"] == "ok" and "would restore" in r["detail"] and "Scheduler has no backup job" in r["fix"], r)
+    jobs({"id": "noch", "cron": "0 3 * * *", "text": "Ночью: mila backup run, затем mila backup verify", "enabled": True}); r = row()
+    check("задача про копию в Планировщике — подсказки нет, строка чистая", r["level"] == "ok" and r["fix"] == "", r)
+    jobs({"id": "noch", "cron": "0 3 * * *", "text": "mila backup run", "enabled": False}); r = row(); check("задача на паузе не считается — подсказка снова есть", "Scheduler" in r["fix"], r)
+    jobs({"id": "utro", "cron": "0 9 * * *", "text": "план дня", "enabled": True}); r = row(); check("чужая задача без слова backup — подсказка есть", "Scheduler" in r["fix"], r)
+    mark("yellow", line="🟡 копия x: зашифрована — содержимое здесь не проверить"); r = row(); check("жёлтая репетиция — зелёная строка с оговоркой", r["level"] == "ok" and "caveat" in r["detail"], r)
+    mark("red", line="🔴 копия x: не восстановится целиком — отказов 2"); r = row(); check("красная репетиция — bad, строка вердикта и что делать", r["level"] == "bad" and "red:" in r["detail"] and "отказов 2" in r["detail"] and "would not restore" in r["fix"], r)
+    mark("green", age_h=60); r = row(); check("репетиция старше 48 ч — жёлтая «older than two days»", r["level"] == "warn" and "older than two days" in r["detail"], r)
+    archive(age_h=60); mark("green", age_h=1); r = row(); check("копия старше 48 ч — жёлтая с возрастом, важнее свежей репетиции", r["level"] == "warn" and "60 h old" in r["detail"] and "nightly" in r["fix"], r)
+    archive(age_h=1); mark("green", age_h=1); r = row(MILA_LANG="ru"); check("по-русски — «Копия», «восстановилась бы»", r["name"] == "Копия" and "восстановилась бы" in r["detail"], r)
+    open(os.path.join(OUT, ".last-verify.json"), "w").write("{broken"); r = row(); check("битая отметка — как «не репетировалось», без падения", r["level"] == "warn" and "never rehearsed" in r["detail"], r)
+    shutil.rmtree(OUT); far = os.path.join(T, "far"); os.makedirs(far); open(os.path.join(far, "mila-x.tar.gz.cms"), "wb").close()
+    check("контроль: папки по умолчанию нет — «no copies»", "no copies" in row()["detail"])
+    r = row(MILA_BACKUP_OUT=far); check("MILA_BACKUP_OUT указывает на другую папку — доктор смотрит туда (копия есть, репетиции нет)", r["level"] == "warn" and "never rehearsed" in r["detail"], r)
+finally:
+    shutil.rmtree(T, ignore_errors=True)
+print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

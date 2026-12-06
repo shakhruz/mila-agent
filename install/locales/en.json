@@ -151,5 +151,18 @@
  "doctor.state.2": "taken from TELEGRAM_STATE_DIR and lies outside this home: %s",
  "doctor.state.3": "everything below is about that folder, not about this home. For this home run the doctor without that variable (env -u TELEGRAM_STATE_DIR mila doctor)",
  "doctor.perms.7": "%s — %o, read by an access list (ACL): %s",
- "doctor.perms.8": "the journal is given to named readers and nobody in the list may write. Make sure every name is yours; a stranger in the list reads every incoming message"
+ "doctor.perms.8": "the journal is given to named readers and nobody in the list may write. Make sure every name is yours; a stranger in the list reads every incoming message",
+ "doctor.backup.1": "Backup",
+ "doctor.backup.2": "no copies at all — the home's memory exists in one place only",
+ "doctor.backup.3": "make a copy: mila backup run (and --to, so it lives off this machine).",
+ "doctor.backup.4": "last copy %s — %.0f h old; everything since then exists in one place only",
+ "doctor.backup.5": "the copy should be made nightly: mila backup run.",
+ "doctor.backup.6": "copy %s exists, but a restore was never rehearsed",
+ "doctor.backup.7": "after the nightly copy run a rehearsal: mila backup verify — a red first line is exactly what to send the owner.",
+ "doctor.backup.8": "last rehearsal %s — red: %s",
+ "doctor.backup.9": "the copy would not restore; make a new one (mila backup run) and rerun mila backup verify; still red — ask the administrator.",
+ "doctor.backup.10": "copy %s is fresh, but the rehearsal %s is older than two days",
+ "doctor.backup.11": "copy %s, rehearsal %s — would restore",
+ "doctor.backup.12": "(with a caveat — see mila backup status)",
+ "doctor.backup.13": "The Scheduler has no backup job: schedule «mila backup run» at night followed by «mila backup verify»."
 }

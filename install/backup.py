@@ -42,7 +42,7 @@ from datetime import datetime, timezone
 CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR", os.path.expanduser("~/.claude"))
 STATE = os.environ.get("TELEGRAM_STATE_DIR",
                        os.path.join(CLAUDE_DIR, "channels", "telegram"))
-DEFAULT_OUT = os.path.expanduser("~/mila-backups")
+DEFAULT_OUT = os.path.expanduser(os.environ.get("MILA_BACKUP_OUT") or "~/mila-backups")   # та же папка смотрит и mila doctor
 
 # Что кладём. Каждая строка — ответ на вопрос «что нельзя восстановить, если
 # машины не станет».

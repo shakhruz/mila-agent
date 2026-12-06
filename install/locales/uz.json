@@ -151,5 +151,18 @@
  "doctor.state.2": "TELEGRAM_STATE_DIR dan olingan va bu uydan tashqarida: %s",
  "doctor.state.3": "quyidagilarning hammasi o‘sha papka haqida, bu uy haqida emas. Bu uy uchun doktorni shu o‘zgaruvchisiz ishga tushiring (env -u TELEGRAM_STATE_DIR mila doctor)",
  "doctor.perms.7": "%s — %o, kirish ro‘yxati (ACL) bo‘yicha o‘qiladi: %s",
- "doctor.perms.8": "jurnal nomi ko‘rsatilgan o‘quvchilarga berilgan, ro‘yxatdagi hech kim yoza olmaydi. Har bir nom sizniki ekaniga ishonch hosil qiling; ro‘yxatdagi begona barcha kiruvchi xabarlarni o‘qiydi"
+ "doctor.perms.8": "jurnal nomi ko‘rsatilgan o‘quvchilarga berilgan, ro‘yxatdagi hech kim yoza olmaydi. Har bir nom sizniki ekaniga ishonch hosil qiling; ro‘yxatdagi begona barcha kiruvchi xabarlarni o‘qiydi",
+ "doctor.backup.1": "Nusxa",
+ "doctor.backup.2": "birorta nusxa yo‘q — uy xotirasi bir nusxada",
+ "doctor.backup.3": "nusxa oling: mila backup run (va --to, bu mashinadan tashqarida saqlansin).",
+ "doctor.backup.4": "oxirgi nusxa %s — %.0f soat oldin; undan keyingi hamma narsa bir nusxada",
+ "doctor.backup.5": "nusxa har kecha olinishi kerak: mila backup run.",
+ "doctor.backup.6": "nusxa %s bor, lekin tiklash hech qachon sinalmagan",
+ "doctor.backup.7": "kechki nusxadan so‘ng sinov o‘tkazing: mila backup verify — qizil birinchi qator egaga yuboriladigan narsa.",
+ "doctor.backup.8": "oxirgi sinov %s — qizil: %s",
+ "doctor.backup.9": "nusxa tiklanmaydi; yangisini oling (mila backup run) va mila backup verify ni qaytaring; yana qizil — administratorga.",
+ "doctor.backup.10": "nusxa %s yangi, lekin sinov %s ikki kundan eski",
+ "doctor.backup.11": "nusxa %s, sinov %s — tiklanar edi",
+ "doctor.backup.12": "(izoh bilan — mila backup status ga qarang)",
+ "doctor.backup.13": "Rejalashtiruvchida nusxa vazifasi yo‘q: kechasi «mila backup run» va keyin «mila backup verify» qo‘ying."
 }

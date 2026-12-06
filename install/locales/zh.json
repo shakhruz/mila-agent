@@ -158,5 +158,18 @@
  "doctor.state.2": "取自 TELEGRAM_STATE_DIR，位于此家目录之外：%s",
  "doctor.state.3": "以下内容都是关于那个文件夹的，而不是这个家目录。要检查这个家目录，请在不带该变量的情况下运行（env -u TELEGRAM_STATE_DIR mila doctor）",
  "doctor.perms.7": "%s — %o，通过访问列表（ACL）读取：%s",
- "doctor.perms.8": "日志交给了具名的读取者，列表中没有人可以写入。请确认每个名字都是您的；列表里的陌生人能读到所有收到的消息"
+ "doctor.perms.8": "日志交给了具名的读取者，列表中没有人可以写入。请确认每个名字都是您的；列表里的陌生人能读到所有收到的消息",
+ "doctor.backup.1": "备份",
+ "doctor.backup.2": "没有任何备份 — 家的记忆只有一份",
+ "doctor.backup.3": "请做备份：mila backup run（加 --to 让它离开这台机器）。",
+ "doctor.backup.4": "最近备份 %s — 已 %.0f 小时；之后发生的一切只有一份",
+ "doctor.backup.5": "备份应每晚进行：mila backup run。",
+ "doctor.backup.6": "有备份 %s，但从未演练过恢复",
+ "doctor.backup.7": "每晚备份后做演练：mila backup verify — 红色的第一行正是要发给主人的内容。",
+ "doctor.backup.8": "最近演练 %s — 红色：%s",
+ "doctor.backup.9": "该备份无法恢复；请重新备份（mila backup run）并再次 mila backup verify；仍为红色请联系管理员。",
+ "doctor.backup.10": "备份 %s 是新的，但演练 %s 已超过两天",
+ "doctor.backup.11": "备份 %s，演练 %s — 可以恢复",
+ "doctor.backup.12": "（有保留 — 见 mila backup status）",
+ "doctor.backup.13": "计划程序里没有备份任务：请在夜间安排 «mila backup run»，随后 «mila backup verify»。"
 }

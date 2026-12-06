@@ -472,6 +472,54 @@ def check_scheduler(rep):
         rep.add(WARN, T("doctor.scheduler.1"), T("doctor.scheduler.4") % (len(jobs), when), T("doctor.scheduler.5"))
 
 
+def check_backup(rep):
+    """Копия дома: есть ли свежий архив и репетировалось ли восстановление (отметка `backup verify` рядом с архивами).
+
+    Копия, которую никто не пробовал открыть, — надежда, а не копия; и копия без ночного расписания — тоже: её делают руками
+    раз, а потом забывают. Поэтому строка смотрит на три вещи: возраст последнего архива, итог последней репетиции и есть ли
+    в Планировщике задача про копию.
+    """
+    out = os.path.expanduser(os.environ.get("MILA_BACKUP_OUT") or "~/mila-backups")
+    try:
+        names = sorted(n for n in os.listdir(out) if n.endswith((".tar.gz", ".tar.gz.cms")))
+    except OSError:
+        names = []
+    work = os.path.expanduser(os.environ.get("MILA_WORK") or "~/work")
+    try:
+        with open(os.path.join(work, "schedule", "jobs.json"), encoding="utf-8") as f:
+            jobs = [j for j in (json.load(f).get("jobs") or []) if isinstance(j, dict) and j.get("enabled", True)]
+    except (OSError, ValueError, AttributeError):
+        jobs = []
+    scheduled = any(re.search(r"backup(\.py)?\s+(run|verify)|mila backup", str(j.get("text", "")), re.I) for j in jobs)
+    hint = "" if scheduled else T("doctor.backup.13")
+    if not names:
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.2"), T("doctor.backup.3") + ("" if scheduled else " " + hint))
+        return
+    last = max(os.path.getmtime(os.path.join(out, n)) for n in names)
+    age_h = (time.time() - last) / 3600.0
+    when = time.strftime("%d.%m %H:%M", time.localtime(last))
+    try:
+        with open(os.path.join(out, ".last-verify.json"), encoding="utf-8") as f:
+            m = json.load(f)
+        vt = time.mktime(time.strptime(m["t"][:19], "%Y-%m-%dT%H:%M:%S")); v_age_h = (time.time() - vt) / 3600.0; verdict = m.get("verdict")
+    except (OSError, ValueError, KeyError, TypeError):
+        m, v_age_h, verdict = None, None, None
+    if age_h > 48:
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.4") % (when, age_h), T("doctor.backup.5") + ("" if scheduled else " " + hint))
+        return
+    if m is None:
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.6") % when, T("doctor.backup.7") + ("" if scheduled else " " + hint))
+        return
+    vwhen = time.strftime("%d.%m %H:%M", time.localtime(vt))
+    if verdict == "red":
+        rep.add(BAD, T("doctor.backup.1"), T("doctor.backup.8") % (vwhen, (m.get("line") or "")[:90]), T("doctor.backup.9"))
+        return
+    if v_age_h > 48:
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.10") % (when, vwhen), T("doctor.backup.7") + ("" if scheduled else " " + hint))
+        return
+    rep.add(OK, T("doctor.backup.1"), T("doctor.backup.11") % (when, vwhen) + ("" if verdict == "green" else " " + T("doctor.backup.12")), "" if scheduled else hint)
+
+
 def check_records(rep):
     """Учёт: обе базы на месте, схема полная, пишутся и не пустеют.
 
@@ -678,6 +726,7 @@ def main():
     check_perms(rep)
     check_records(rep)
     check_scheduler(rep)
+    check_backup(rep)
     check_switches(rep)
     if not unborn:
         check_flag(rep)
