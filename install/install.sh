@@ -7,6 +7,7 @@
 #   3. installs the hooks and registers them in ~/.claude/settings.json (backup first)
 #   4. an hourly turns-collect job: launchd on macOS, a systemd user timer on Linux
 #   4a. the Scheduler's pass every minute (jobs set with mila-cron fire only while it runs): launchd / systemd user timer
+#   4b. a nightly backup of the home and a rehearsal of the restore (backup run + verify): launchd / systemd user timer
 #   5. ~/.claude/channels/telegram/permissions.json from the example — only if there is none
 #   6. the personal-data vault key ~/.config/mila/pd.key (600) — only if there is none
 #
@@ -494,6 +495,98 @@ UNITEOF
 else
   say "NOTE: neither launchd nor systemd found — jobs set with mila-cron will not fire until your own scheduler runs every minute: $PY_BIN -B $SCHED tick --home $HOME"
   NOTICES+=("Scheduler|Neither launchd nor systemd was found: reminders and jobs fire only if something runs this every minute:|$PY_BIN -B $SCHED tick --home $HOME")
+fi
+note ""
+
+# ── nightly backup and a rehearsal of the restore ─────────────────────────
+# A copy nobody has ever tried to open is a hope, not a backup — and a copy made by hand once is a copy that stops being made.
+# So the installer sets a nightly job: `backup run`, then `backup verify` (a dry rehearsal of the restore; a red first line is
+# what the owner should hear about — `mila doctor` shows it). The hour is 03:MM with the same spread minute as the hourly
+# collector; override with MILA_BACKUP_TIME=HH:MM. The archive folder is ~/mila-backups (MILA_BACKUP_OUT); a copy off this
+# machine needs --to — set MILA_BACKUP_TARGET before installing, or add it to the unit later. MILA_SKIP_TIMERS=1 — files only.
+note "Nightly backup (run + verify)"
+BK="$HOOK_DIR/backup.py"
+BK_LOG="$CLAUDE_DIR/backup.log"
+BK_TIME="${MILA_BACKUP_TIME:-03:$(printf '%02d' "$TURNS_MIN")}"
+BK_H="${BK_TIME%%:*}"; BK_M="${BK_TIME##*:}"
+BK_CMD="$PY_BIN $BK run${MILA_BACKUP_TARGET:+ --to $MILA_BACKUP_TARGET} && $PY_BIN $BK verify"
+BLABEL="com.milagpt.backup"
+BPLIST="$HOME/Library/LaunchAgents/$BLABEL.plist"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  if [[ $DRY -eq 1 ]]; then
+    say "would: write $BPLIST (daily at $BK_TIME)"
+  else
+    mkdir -p "$HOME/Library/LaunchAgents"
+    cat > "$BPLIST" <<PLISTEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$BLABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>${BK_CMD//&/&amp;}</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>$((10#$BK_H))</integer><key>Minute</key><integer>$((10#$BK_M))</integer></dict>
+  <key>StandardOutPath</key><string>$BK_LOG</string>
+  <key>StandardErrorPath</key><string>$BK_LOG</string>
+</dict>
+</plist>
+PLISTEOF
+    chmod 644 "$BPLIST"
+    if [[ "${MILA_SKIP_TIMERS:-}" == "1" ]]; then
+      say "$BLABEL — written, not loaded (MILA_SKIP_TIMERS)"
+    else
+      launchctl bootout "gui/$(id -u)/$BLABEL" 2>/dev/null || true
+      launchctl bootstrap "gui/$(id -u)" "$BPLIST" 2>/dev/null \
+        || launchctl load -w "$BPLIST" 2>/dev/null || true
+      say "$BLABEL — daily at $BK_TIME (run + verify)"
+    fi
+  fi
+elif command -v systemctl >/dev/null 2>&1; then
+  UNITS="$HOME/.config/systemd/user"
+  if [[ $DRY -eq 1 ]]; then
+    say "would: write $UNITS/mila-backup.{service,timer} (daily at $BK_TIME)"
+  else
+    mkdir -p "$UNITS"
+    cat > "$UNITS/mila-backup.service" <<UNITEOF
+[Unit]
+Description=Mila — nightly copy of the home and a rehearsal of the restore
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '$BK_CMD'
+StandardOutput=append:$BK_LOG
+StandardError=append:$BK_LOG
+UNITEOF
+    cat > "$UNITS/mila-backup.timer" <<UNITEOF
+[Unit]
+Description=Mila — nightly backup, daily at $BK_TIME
+
+[Timer]
+OnCalendar=*-*-* $BK_TIME:00
+# Persistent: a night the machine slept through is caught up at the next start — a missed copy is the one you need.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNITEOF
+    chmod 644 "$UNITS"/mila-backup.*
+    if [[ "${MILA_SKIP_TIMERS:-}" == "1" ]]; then
+      say "mila-backup.timer — written, not enabled (MILA_SKIP_TIMERS)"
+    else
+      systemctl --user daemon-reload 2>/dev/null || true
+      systemctl --user enable --now mila-backup.timer 2>/dev/null \
+        && say "mila-backup.timer — daily at $BK_TIME (run + verify)" \
+        || problem "could not enable the backup timer — run: systemctl --user enable --now mila-backup.timer"
+    fi
+  fi
+else
+  say "NOTE: neither launchd nor systemd found — run nightly from your own scheduler: $BK_CMD"
+  NOTICES+=("Backup|Neither launchd nor systemd was found: no nightly copy is set. Run this every night from your own scheduler:|$BK_CMD")
 fi
 note ""
 

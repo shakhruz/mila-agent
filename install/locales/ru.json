@@ -171,6 +171,6 @@
  "doctor.backup.10": "копия %s свежая, но репетиция %s старше двух суток",
  "doctor.backup.11": "копия %s, репетиция %s — восстановилась бы",
  "doctor.backup.12": "(с оговоркой — смотрите mila backup status)",
- "doctor.backup.13": "В Планировщике нет задачи про копию: поставьте ночью «mila backup run» и следом «mila backup verify».",
+ "doctor.backup.13": "Ночной копии нет ни таймером, ни задачей в Планировщике: запустите install/install.sh ещё раз — он поставит mila-backup (run + verify каждую ночь), или задачу «mila backup run, затем mila backup verify» в Планировщик.",
  "doctor.backup.14": "последняя копия %s ещё не репетирована; последняя репетиция — по %s, %s"
 }

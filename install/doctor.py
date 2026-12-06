@@ -472,6 +472,21 @@ def check_scheduler(rep):
         rep.add(WARN, T("doctor.scheduler.1"), T("doctor.scheduler.4") % (len(jobs), when), T("doctor.scheduler.5"))
 
 
+BACKUP_UNIT, BACKUP_LABEL = "mila-backup.timer", "com.milagpt.backup"
+
+
+def backup_timer_installed():
+    """Стоит ли ночной таймер копии (install.sh ставит его): systemd --user is-enabled или launchctl list. Ошибка — False."""
+    try:
+        if sys.platform == "darwin":
+            r = subprocess.run(["launchctl", "list", BACKUP_LABEL], capture_output=True, text=True, timeout=8)
+        else:
+            r = subprocess.run(["systemctl", "--user", "is-enabled", BACKUP_UNIT], capture_output=True, text=True, timeout=8)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
 def check_backup(rep):
     """Копия дома: есть ли свежий архив и репетировалось ли восстановление (отметка `backup verify` рядом с архивами).
 
@@ -490,7 +505,7 @@ def check_backup(rep):
             jobs = [j for j in (json.load(f).get("jobs") or []) if isinstance(j, dict) and j.get("enabled", True)]
     except (OSError, ValueError, AttributeError):
         jobs = []
-    scheduled = any(re.search(r"backup(\.py)?\s+(run|verify)|mila backup", str(j.get("text", "")), re.I) for j in jobs)
+    scheduled = backup_timer_installed() or any(re.search(r"backup(\.py)?\s+(run|verify)|mila backup", str(j.get("text", "")), re.I) for j in jobs)
     hint = "" if scheduled else T("doctor.backup.13")
     if not names:
         rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.2"), T("doctor.backup.3") + ("" if scheduled else " " + hint))

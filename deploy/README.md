@@ -109,11 +109,11 @@ dependency.
 
 ## What still needs deciding per client
 
-- **Backups.** `mila backup run` archives state and skills; schedule it daily,
-  with `mila backup verify` after it (a dry rehearsal of the restore: a red first
-  line is the one to forward to the owner) and, more importantly, decide where the archive goes. On the same disk it
-  protects against mistakes, not against losing the machine — say which of the
-  two you are selling them.
+- **Backups.** `install/install.sh` sets a nightly timer (`mila-backup`: `backup run`,
+  then `backup verify` — a dry rehearsal of the restore; a red first line is the one to
+  forward to the owner). What still needs deciding is where the archive goes: on the
+  same disk it protects against mistakes, not against losing the machine — say which of
+  the two you are selling them (`MILA_BACKUP_TARGET=user@host:/path` before installing).
 - **Model routing.** Which model does the daily work — this changes the bill
   more than anything else.
 - **Who is `owners`.** The moment a second person is on the DM allowlist, set

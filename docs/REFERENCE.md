@@ -413,7 +413,8 @@ they diverge silently. Locally it keeps a week, remotely thirty.
 $ mila backup verify
 ```
 
-A rehearsal of the restore, meant for a nightly schedule: the newest copy is laid out
+A rehearsal of the restore; the installer already runs it every night after the copy
+(timer `mila-backup`, 03:MM, log in `~/.claude/backup.log`). The newest copy is laid out
 into an empty temporary home as a dry run — nothing is written, your own home is not
 touched — and every file is checked against the copy's own list of checksums. The first
 line is the verdict: green means it would restore in full (N files, N of N by the list),
