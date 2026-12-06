@@ -18,6 +18,27 @@
 import hashlib, json, os, re, socket, sys, time, uuid
 
 VIS = ("local-only", "personal", "team")
+
+# Сторож секретов перед отдачей (условие приёмки этапа 1): те же образцы, что у копии дома (backup.py лежит рядом — в хуках).
+# Карточку с токеном, паролем, ключом отдавать нельзя: журнал на чужом устройстве append-only, «забыть» уберёт проекцию, а событие
+# с секретом там останется. Нет backup.py рядом — короткий встроенный список, чтобы сторож не исчезал молча.
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from backup import SECRET_PATTERNS as _SECRETS, has_secret as _has_secret
+except Exception:   # pragma: no cover — запасной список
+    _SECRETS = [(re.compile(r"\bsk[-_][A-Za-z0-9][A-Za-z0-9_-]{18,}", re.I), "api-key"), (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}", re.I), "github-token"),
+                (re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b"), "telegram-token"), (re.compile(r"-----BEGIN [A-Z ]*PRIV" r"ATE KEY-----"), "private-key"),
+                (re.compile(r"(?i)\b(pass(?:word)?|secret|api[_-]?key|access[_-]?token|bearer)\b\s*[:=]\s*[\"']?([^\s\"',}]{8,})"), "assignment")]
+    def _has_secret(rx, text):
+        return rx.search(text) is not None
+
+
+def secret_kind(text):
+    """Вид секрета в тексте или None."""
+    for rx, kind in _SECRETS:
+        if _has_secret(rx, text or ""):
+            return kind
+    return None
 KINDS = ("card", "forget")
 MAX_TEXT = 200_000
 ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -91,7 +112,7 @@ class Device:
 
     def state(self):
         s = _state(self.spath, {})
-        s.setdefault("sent", []); s.setdefault("cursor", 0); s.setdefault("files", {}); s.setdefault("vis", {}); s.setdefault("stat", {})
+        s.setdefault("sent", []); s.setdefault("cursor", 0); s.setdefault("files", {}); s.setdefault("vis", {}); s.setdefault("stat", {}); s.setdefault("held", {})
         return s
 
     def _files(self):
@@ -191,8 +212,20 @@ class Device:
         return e
 
     def to_send(self):
-        sent = set(self.state()["sent"])
-        return [e for e in self.events() if e["device"] == self.id and e["vis"] != "local-only" and e["id"] not in sent]
+        """Что отдать узлу: свои, ещё не отданные, кроме local-only. Событие с секретом не уходит: карточка становится local-only
+        (и её неотданные события тоже), а в состоянии остаётся «held» — status называет число и виды."""
+        s = self.state(); sent = set(s["sent"]); out = []; held = dict(s.get("held") or {}); changed = False
+        for e in self.events():
+            if e["device"] != self.id or e["vis"] == "local-only" or e["id"] in sent:
+                continue
+            kind = secret_kind(e.get("text", "")) if e["kind"] == "card" else None
+            if kind:
+                self.set_vis(e["key"], "local-only"); held[e["key"]] = kind; changed = True
+                continue
+            out.append(e)
+        if changed:
+            s = self.state(); s["held"] = held; _save(self.spath, s)
+        return out
 
     def mark_sent(self, accepted):
         """accepted — события, как их вернул узел (с seq): запоминаем номер у своих."""
@@ -362,8 +395,11 @@ def main(argv=None):
     d = _device_from_env()
     if cmd == "status":
         evs = d.events(); st = d.state()
+        unsent = d.to_send(); st = d.state()
         out = {"device": d.id, "journal": d.jpath, "memory": d.mem, "events": len(evs), "cards": len({e["key"] for e in evs if e["kind"] == "card"}),
-               "unsent": len(d.to_send()), "cursor": st.get("cursor", 0), "default_vis": d.default_vis}
+               "unsent": len(unsent), "cursor": st.get("cursor", 0), "default_vis": d.default_vis, "held": len(st.get("held") or {})}
+        if out["held"]:
+            out["held_note"] = "не отдано: %d (секрет) — карточки переведены в local-only: %s" % (out["held"], ", ".join("%s (%s)" % kv for kv in sorted(st["held"].items())[:5]))
         print(json.dumps(out, ensure_ascii=False)); return 0
     if cmd == "scan":
         new = d.scan(); print(json.dumps({"device": d.id, "new_events": len(new), "keys": [e["key"] for e in new][:20]}, ensure_ascii=False)); return 0

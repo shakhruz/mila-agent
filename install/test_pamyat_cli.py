@@ -33,6 +33,14 @@ put(mB, "klient-x.md", "клиент X — встреча перенесена �
 check("правка на Маке → после sync сервера файл обновлён", open(os.path.join(mA, "klient-x.md"), encoding="utf-8").read().endswith("пятницу\n"), s)
 rc, s, _ = run(eA, "forget", "klient-x.md"); check("forget: событие создано, файл на сервере стёрт", rc == 0 and s["event"] and not os.path.exists(os.path.join(mA, "klient-x.md")), s)
 run(eA, "sync"); run(eB, "sync"); check("после обмена карточка стёрта и на Маке", not os.path.exists(os.path.join(mB, "klient-x.md")), os.listdir(mB))
+# секрет в карточке с видимостью team — не уходит: карточка становится local-only, status называет; на втором устройстве её нет
+fake = "sk-" + "ant-" + "a" * 40                                    # собирается во время теста: в файле теста похожей на ключ строки нет
+put(mA, "komanda/dostup.md", "ключ сервиса для команды: " + fake + "\n"); run(eA, "scan"); run(eA, "vis", "komanda/dostup.md", "team")
+rc, s, _ = run(eA, "sync"); rc2, s2, _ = run(eA, "status")
+check("секрет: событие не отдано, карточка переведена в local-only, status: held 1 и строка «не отдано: 1 (секрет)»", s["sync"]["sent"] == 0 and s2["held"] == 1 and "не отдано: 1 (секрет)" in s2.get("held_note", "") and "komanda/dostup.md (api-key)" in s2["held_note"], (s, s2))
+run(eB, "sync"); check("на втором устройстве карточки с секретом нет", not os.path.exists(os.path.join(mB, "komanda", "dostup.md")), os.listdir(mB))
+put(mA, "komanda/reglament.md", "регламент команды: отчёт по пятницам\n"); run(eA, "scan"); run(eA, "vis", "komanda/reglament.md", "team"); rc, s, _ = run(eA, "sync")
+check("обычная team-карточка рядом — уходит (сторож не глушит всё подряд)", s["sync"]["sent"] >= 1, s)
 rc, s, _ = run(eA, "project"); check("project без изменений — код 0, счёт есть", rc == 0 and "projected" in s, s)
 rc, out, err = run(eA, "forget"); check("forget без карточки — код 2 и подсказка", rc == 2 and "forget" in err, (rc, err))
 rc, out, err = run(eA, "vis", "x.md", "secret"); check("vis с неизвестной видимостью — код 2", rc == 2, (rc, err))
