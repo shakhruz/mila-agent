@@ -25,6 +25,7 @@ try:
     r = row(); check("копий нет — жёлтая, «mila backup run», подсказка про ночную копию", r["level"] == "warn" and "no copies" in r["detail"] and "mila backup run" in r["fix"] and "No nightly backup" in r["fix"], r)
     archive(); r = row(); check("свежая копия без отметки — жёлтая «never rehearsed», «mila backup verify»", r["level"] == "warn" and "never rehearsed" in r["detail"] and "mila backup verify" in r["fix"], r)
     mark(); r = row(); check("свежая копия и свежая зелёная репетиция — зелёная «would restore», подсказка про ночную копию (ни таймера, ни задачи)", r["level"] == "ok" and "would restore" in r["detail"] and "No nightly backup" in r["fix"], r)
+    check("в строке — сколько копий и сколько занимают", "1 copies, taking" in r["detail"], r["detail"])
     jobs({"id": "noch", "cron": "0 3 * * *", "text": "Ночью: mila backup run, затем mila backup verify", "enabled": True}); r = row()
     check("задача про копию в Планировщике — подсказки нет, строка чистая", r["level"] == "ok" and r["fix"] == "", r)
     jobs({"id": "noch", "cron": "0 3 * * *", "text": "mila backup run", "enabled": False}); r = row(); check("задача на паузе не считается — подсказка снова есть", "No nightly backup" in r["fix"], r)

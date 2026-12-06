@@ -16,7 +16,7 @@ def home(name):
     h = os.path.join(T, name); os.makedirs(h); return h
 def bk(h, *a):
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "TELEGRAM_STATE_DIR", "MILA_BACKUP_TARGET", "MILA_BACKUP_ENCRYPT_TO", "MILA_WORK")}
-    env.update(HOME=h, MILA_BACKUP_RESERVE_MB="0", TMPDIR=TMP)
+    env.update(HOME=h, MILA_BACKUP_RESERVE_MB="0", MILA_BACKUP_MIN_FREE_MB="0", TMPDIR=TMP)
     return subprocess.run([sys.executable, BK] + list(a), capture_output=True, text=True, env=env, preexec_fn=lambda: os.umask(0o022))   # umask как у обычного дома: права 600 должен давать код, не umask
 def put(h, rel, text, mode=0o600):
     p = os.path.join(h, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(text); os.chmod(p, mode); return p

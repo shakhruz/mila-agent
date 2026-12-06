@@ -407,7 +407,9 @@ An archive on the same machine protects against a mistake, not against losing
 the machine — two different products, and a client should be told which one they
 bought. `--to` ships a copy over ssh, then asks the far side how big the file
 is: "scp exited zero" and "the file is there intact" are different claims, and
-they diverge silently. Locally it keeps a week, remotely thirty.
+they diverge silently. Locally it keeps the last three (a copy with the work folder is
+gigabytes; `--keep` changes it), remotely thirty. Before writing it checks that the disk
+keeps 10 % or 5 GB free after the copy — otherwise it refuses and says so.
 
 ```
 $ mila backup verify

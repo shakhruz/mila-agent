@@ -5,7 +5,7 @@
 import atexit, glob, os, shutil, subprocess, sys, tarfile, tempfile, types
 H = os.path.dirname(os.path.abspath(__file__))
 T = tempfile.mkdtemp(prefix="bke-"); atexit.register(shutil.rmtree, T, True)
-os.environ["HOME"] = T; os.environ.pop("CLAUDE_CONFIG_DIR", None); os.environ["MILA_BACKUP_RESERVE_MB"] = "0"
+os.environ["HOME"] = T; os.environ.pop("CLAUDE_CONFIG_DIR", None); os.environ["MILA_BACKUP_RESERVE_MB"] = "0"; os.environ["MILA_BACKUP_MIN_FREE_MB"] = "0"
 os.makedirs(os.path.join(T, ".claude", "channels", "telegram", "inbound"))
 open(os.path.join(T, ".claude", "channels", "telegram", "inbound", "events.jsonl"), "w").write('{"text": "Иван: привет"}\n' * 50)
 sys.path.insert(0, H)

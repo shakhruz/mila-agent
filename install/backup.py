@@ -307,14 +307,16 @@ def archives(out_dir):
     except OSError:
         return []
     rows = []
-    for n in sorted(names):
+    for n in names:
         p = os.path.join(out_dir, n)
         try:
             st = os.stat(p)
         except OSError:
             continue
         rows.append((n, st.st_size, st.st_mtime))
-    return rows
+    # по времени, не по имени: в имени — имя машины, и после переименования хоста (или копий с двух машин) сортировка
+    # по имени считала бы «старой» самую новую копию — ротация удаляла бы её первой
+    return sorted(rows, key=lambda r: (r[2], r[0]))
 
 
 def remote_latest(target):
@@ -390,8 +392,8 @@ def cmd_status(out_dir, target=None):
     name, size, mtime = rows[-1]
     age_h = (time.time() - mtime) / 3600.0
     when = datetime.fromtimestamp(mtime).strftime("%d.%m %H:%M")
-    print("Архивы: %d, последний %s (%s, %s)"
-          % (len(rows), name, human_size(size), when))
+    print("Архивы: %d, последний %s (%s, %s) · занимают %s"
+          % (len(rows), name, human_size(size), when, human_size(archives_bytes(out_dir))))
     print(_verify_status_line(out_dir, max(rows, key=lambda r: r[2])[0]))
     plain = [n for n, _s, _m in rows if n.endswith(".tar.gz")]
     if plain and any(n.endswith(".tar.gz.cms") for n, _s, _m in rows):
@@ -438,13 +440,32 @@ def _reserve_bytes():
         return 1024 * 1024 * 1024
 
 
+def _min_free_bytes(total):
+    """Сколько диска копия обязана оставить людям ПОСЛЕ записи: 10 % диска или 5 ГБ — что больше; не меньше MILA_BACKUP_RESERVE_MB.
+    MILA_BACKUP_MIN_FREE_MB задаёт порог явно (0 — только запас; тесты во временных папках)."""
+    env = os.environ.get("MILA_BACKUP_MIN_FREE_MB")
+    if env is not None:
+        try:
+            return max(_reserve_bytes(), max(0, int(env)) * 1024 * 1024)
+        except ValueError:
+            pass
+    return max(_reserve_bytes(), int(total * 0.10), 5 * 1024 ** 3)
+
+
 def space_check(out_dir, items=None, disk_usage=None, copies=1):
-    """Хватит ли места: данные без сжатия (верхняя граница архива) + запас. → (можно, нужно, свободно).
+    """Хватит ли места: данные без сжатия (верхняя граница архива) + то, что должно остаться людям (10 % диска или 5 ГБ).
+    → (можно, нужно, свободно). Считается пик — в момент записи старые копии ещё лежат, ротация идёт после удачной записи.
     28.11 общий диск сервера заполнила копия без такой проверки — копия не должна сама уронить машину."""
     data = sum(path_size(src, k, (out_dir,)) for k, src, _w in (ITEMS if items is None else items) if os.path.exists(src))
-    need = data * copies + _reserve_bytes()          # с шифрованием на время записи лежат и открытый, и зашифрованный
-    free = (disk_usage or shutil.disk_usage)(out_dir).free
+    du = (disk_usage or shutil.disk_usage)(out_dir)
+    need = data * copies + _min_free_bytes(getattr(du, "total", 0))   # с шифрованием на время записи лежат и открытый, и зашифрованный
+    free = du.free
     return free >= need, need, free
+
+
+def archives_bytes(out_dir):
+    """Сколько места занимают копии в папке (архивы и .cms)."""
+    return sum(size for _n, size, _m in archives(out_dir))
 
 
 def encrypt(path, cert):
@@ -738,7 +759,7 @@ def _verify_inner(out_dir, file=None, key=None):
     return 0
 
 
-def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
+def cmd_run(out_dir, target=None, keep=3, encrypt_to=None):
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
     stamp = datetime.now(timezone.utc).astimezone().strftime("%Y%m%d-%H%M%S")
     host = os.uname().nodename.split(".")[0]
@@ -753,8 +774,11 @@ def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
         return 1
     fits, need, free = space_check(out_dir, copies=2 if encrypt_to else 1)
     if not fits:
-        print("🔴 мало места для копии: нужно %s (данные без сжатия + запас %s), свободно %s — копию не делаю"
-              % (human_size(need), human_size(_reserve_bytes()), human_size(free)), file=sys.stderr)
+        held = archives_bytes(out_dir)
+        print("🔴 мало места для копии: нужно %s (данные без сжатия + что должно остаться людям: 10 %% диска или 5 ГБ), свободно %s — копию не делаю"
+              % (human_size(need), human_size(free)), file=sys.stderr)
+        if held:
+            print("   старые копии в %s занимают %s (держим %d): уменьшить --keep или убрать лишнее из копии файлом %s" % (out_dir, human_size(held), keep, IGNORE_FILE), file=sys.stderr)
         return 1
 
     added = 0
@@ -941,8 +965,8 @@ def ship(path, target, keep_remote=30):
     return True
 
 
-def rotate_local(out_dir, keep=7):
-    """Локально держим неделю: остальное живёт на сервере."""
+def rotate_local(out_dir, keep=3):
+    """Локально держим три последние копии (с рабочей папкой и памятью одна копия — гигабайты); остальное живёт на сервере."""
     rows = archives(out_dir)
     for name, _size, _mtime in rows[:-keep] if len(rows) > keep else []:
         try:
@@ -974,8 +998,8 @@ def main():
     ap.add_argument("--to", default=os.environ.get("MILA_BACKUP_TARGET"),
                     help="куда отправить копию: user@host:/path "
                          "(или переменная MILA_BACKUP_TARGET)")
-    ap.add_argument("--keep", type=int, default=7,
-                    help="сколько архивов держать локально")
+    ap.add_argument("--keep", type=int, default=3,
+                    help="сколько архивов держать локально (по умолчанию 3: копия с рабочей папкой — гигабайты)")
     ap.add_argument("--encrypt-to", default=os.environ.get("MILA_BACKUP_ENCRYPT_TO"),
                     help="сертификат клиента (PEM): архив шифруется им, открытый не хранится и не отправляется")
     ap.add_argument("--file", help="decrypt, restore, verify: какой архив взять (.cms или .tar.gz)")

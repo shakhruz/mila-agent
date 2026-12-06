@@ -514,6 +514,8 @@ def check_backup(rep):
     last = os.path.getmtime(os.path.join(out, latest))
     age_h = (time.time() - last) / 3600.0
     when = time.strftime("%d.%m %H:%M", time.localtime(last))
+    held = sum(os.path.getsize(os.path.join(out, n)) for n in names)
+    size_s = " · " + T("doctor.backup.15") % (len(names), "%.1f GB" % (held / 1024 ** 3) if held >= 1024 ** 3 else "%.0f MB" % (held / 1024 ** 2))
     try:
         with open(os.path.join(out, ".last-verify.json"), encoding="utf-8") as f:
             m = json.load(f)
@@ -521,22 +523,22 @@ def check_backup(rep):
     except (OSError, ValueError, KeyError, TypeError):
         m, v_age_h, verdict = None, None, None
     if age_h > 48:
-        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.4") % (when, age_h), T("doctor.backup.5") + ("" if scheduled else " " + hint))
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.4") % (when, age_h) + size_s, T("doctor.backup.5") + ("" if scheduled else " " + hint))
         return
     if m is None:
-        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.6") % when, T("doctor.backup.7") + ("" if scheduled else " " + hint))
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.6") % when + size_s, T("doctor.backup.7") + ("" if scheduled else " " + hint))
         return
     vwhen = time.strftime("%d.%m %H:%M", time.localtime(vt))
     if verdict == "red":
-        rep.add(BAD, T("doctor.backup.1"), T("doctor.backup.8") % (vwhen, (m.get("line") or "")[:90]), T("doctor.backup.9"))
+        rep.add(BAD, T("doctor.backup.1"), T("doctor.backup.8") % (vwhen, (m.get("line") or "")[:90]) + size_s, T("doctor.backup.9"))
         return
     if m.get("archive") != latest:
-        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.14") % (latest, m.get("archive") or "—", vwhen), T("doctor.backup.7") + ("" if scheduled else " " + hint))
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.14") % (latest, m.get("archive") or "—", vwhen) + size_s, T("doctor.backup.7") + ("" if scheduled else " " + hint))
         return
     if v_age_h > 48:
-        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.10") % (when, vwhen), T("doctor.backup.7") + ("" if scheduled else " " + hint))
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.10") % (when, vwhen) + size_s, T("doctor.backup.7") + ("" if scheduled else " " + hint))
         return
-    rep.add(OK, T("doctor.backup.1"), T("doctor.backup.11") % (when, vwhen) + ("" if verdict == "green" else " " + T("doctor.backup.12")), "" if scheduled else hint)
+    rep.add(OK, T("doctor.backup.1"), T("doctor.backup.11") % (when, vwhen) + ("" if verdict == "green" else " " + T("doctor.backup.12")) + size_s, "" if scheduled else hint)
 
 
 def check_records(rep):
