@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""install/backup.py verify: репетиция восстановления последней копии — во временном доме, пробой, без записи в свой дом.
+🟢 целая копия · 🔴 нет копий, порченый файл, пропавший из архива файл, обрезанный архив, пустой файл, битый .cms, не тот ключ ·
+🟡 старая копия, зашифрованная без ключа. Данные выдуманные. Usage: python3 install/test_backup_verify.py"""
+import atexit, glob, hashlib, io, json, os, shutil, subprocess, sys, tarfile, tempfile, time
+H = os.path.dirname(os.path.abspath(__file__)); BK = os.path.join(H, "backup.py")
+T = tempfile.mkdtemp(prefix="bkv-"); atexit.register(shutil.rmtree, T, True)
+ok = n = 0
+def check(name, cond, x=""):
+    global ok, n
+    n += 1; ok += bool(cond); print(("✅ " if cond else "❌ ") + name + ("" if cond else "  ← " + str(x)[:400]))
+if not shutil.which("openssl"):
+    print("итог 0/0"); sys.exit(0)
+TMP = os.path.join(T, "tmp"); os.makedirs(TMP)
+def home(name):
+    h = os.path.join(T, name); os.makedirs(h); return h
+def bk(h, *a):
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "TELEGRAM_STATE_DIR", "MILA_BACKUP_TARGET", "MILA_BACKUP_ENCRYPT_TO", "MILA_WORK")}
+    env.update(HOME=h, MILA_BACKUP_RESERVE_MB="0", TMPDIR=TMP)
+    return subprocess.run([sys.executable, BK] + list(a), capture_output=True, text=True, env=env)
+def put(h, rel, text, mode=0o600):
+    p = os.path.join(h, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(text); os.chmod(p, mode); return p
+def snapshot(h):   # файлы и папки: пустой временный дом, забытый после пробы, — тоже след
+    return sorted(os.path.relpath(os.path.join(r, x), h) for r, ds, fs in os.walk(h) for x in ds + fs)
+def first(r):
+    return (r.stdout.strip().splitlines() or [""])[0]
+def rebuild(src, dst, edit):
+    """Пересобрать архив: edit(name, data) → data или None (выкинуть); опись не трогаем — порча должна быть видна по описи."""
+    with tarfile.open(src, "r:gz") as a, tarfile.open(dst, "w:gz") as b:
+        for m in a.getmembers():
+            data = a.extractfile(m).read() if m.isfile() else b""
+            if m.name != "mila/MANIFEST.json":
+                data = edit(m.name, data)
+                if data is None:
+                    continue
+            m.size = len(data); b.addfile(m, io.BytesIO(data))
+
+TG = ".claude/channels/telegram/"
+FILES = {".claude/skills/svoj/SKILL.md": "---\nname: svoj\ndescription: свой навык\n---\nтело\n", ".claude/hooks/hook.py": "print(1)\n",
+         ".claude/settings.json": '{"hooks": {}}\n', TG + "chats/555000111.md": "# Иван: встреча в четверг\n", TG + "CHATS.md": "# Чаты\n",
+         TG + "access.json": '{"allowFrom": ["555000111"]}\n', TG + "inbound/events.jsonl": '{"text": "Иван: привет"}\n' * 20,
+         ".claude/usage-log.jsonl": '{"d": 1}\n', ".claude/prices.json": '{"m": 1}\n', "work/NOW.md": "# сейчас: клиент X ждёт план\n",
+         "work/memory/klient-x.md": "клиент X — встреча в четверг\n"}
+A = home("A")
+for rel, text in FILES.items(): put(A, rel, text)
+put(A, TG + ".env", "выдуманный файл секретов\n")
+OUT = os.path.join(A, "copies")
+
+# 0. копий нет
+r = bk(A, "verify", "--out", OUT)
+check("копий нет → 🔴 и код 1", r.returncode == 1 and first(r).startswith("🔴") and "копий нет" in r.stdout, (r.stdout, r.stderr))
+
+# 1. целая копия
+r = bk(A, "run", "--out", OUT); PLAIN = (glob.glob(os.path.join(OUT, "*.tar.gz")) or [""])[0]
+check("контроль: копия собрана", r.returncode == 0 and PLAIN, r.stderr)
+before_home, before_tmp = snapshot(A), snapshot(TMP)
+r = bk(A, "verify", "--out", OUT)
+check("целая копия → 🟢 «восстановится», файлов и опись N из N", r.returncode == 0 and first(r).startswith("🟢") and "восстановится" in first(r)
+      and "файлов %d" % len(FILES) in first(r) and "по описи %d из %d" % (len(FILES), len(FILES)) in first(r), (r.stdout, r.stderr))
+check("первая строка — вердикт одной строкой с именем копии", os.path.basename(PLAIN) in first(r), first(r))
+check("свой дом не тронут, временный дом убран, во TMPDIR ничего не осталось", snapshot(A) == before_home and snapshot(TMP) == before_tmp, (snapshot(TMP), [p for p in snapshot(A) if p not in before_home]))
+check("в выводе сказано: проба, на диск не писала", "на диск не писала" in r.stdout, r.stdout)
+check("отказов на экране нет (чистая копия)", "отказ" not in r.stderr, r.stderr)
+
+# 2. последняя — по времени, не по имени
+old = os.path.join(OUT, "mila-aaa-00000000-000000.tar.gz"); shutil.copy(PLAIN, old); os.utime(old, (time.time() - 40 * 3600,) * 2)
+r = bk(A, "verify", "--out", OUT)
+check("из нескольких копий берётся свежая (по времени файла)", r.returncode == 0 and os.path.basename(PLAIN) in first(r) and "aaa" not in first(r), first(r))
+r = bk(A, "verify", "--file", old)
+check("--file: старая копия цела, но 🟡 «копии N часов — ночная копия не состоялась»", r.returncode == 0 and first(r).startswith("🟡") and "ночная копия не состоялась" in first(r) and "восстановится" in first(r), first(r))
+os.remove(old)
+
+# 3. порча: файл в архиве подменён, опись прежняя
+BAD = os.path.join(T, "bad.tar.gz")
+rebuild(PLAIN, BAD, lambda name, d: d.replace(b"\xd1\x87\xd0\xb5\xd1\x82\xd0\xb2\xd0\xb5\xd1\x80\xd0\xb3", b"\xd0\xbf\xd1\x8f\xd1\x82\xd0\xbd\xd0\xb8\xd1\x86\xd1\x83") if name.endswith("555000111.md") else d)
+r = bk(A, "verify", "--file", BAD)
+check("подменённый файл при прежней описи → 🔴 «не восстановится целиком», отказов 1, код 1", r.returncode == 1 and first(r).startswith("🔴") and "не восстановится" in first(r) and "отказов 1" in first(r), (r.stdout, r.stderr))
+check("отказ не кричит в stderr построчно — всё в вердикте", "отказ (" not in r.stderr, r.stderr)
+
+# 4. пропажа: файла из описи в архиве нет
+LOST = os.path.join(T, "lost.tar.gz")
+rebuild(PLAIN, LOST, lambda name, d: None if name.endswith("NOW.md") else d)
+r = bk(A, "verify", "--file", LOST)
+check("файл из описи пропал из архива → 🔴, назван", r.returncode == 1 and first(r).startswith("🔴") and "в архиве нет 1" in first(r) and "NOW.md" in first(r), first(r))
+
+# 5. лишний файл — не из описи (подброшен)
+EXTRA = os.path.join(T, "extra.tar.gz")
+with tarfile.open(PLAIN, "r:gz") as a, tarfile.open(EXTRA, "w:gz") as b:
+    for m in a.getmembers():
+        b.addfile(m, io.BytesIO(a.extractfile(m).read() if m.isfile() else b""))
+    i = tarfile.TarInfo("mila/skills/podbroshen.md"); blob = b"chuzhoe\n"; i.size = len(blob); b.addfile(i, io.BytesIO(blob))
+r = bk(A, "verify", "--file", EXTRA)
+check("файл, которого нет в описи, → 🔴 отказов 1", r.returncode == 1 and "отказов 1" in first(r), first(r))
+
+# 6. обрезанный архив и пустой файл
+CUT = os.path.join(T, "cut.tar.gz"); open(CUT, "wb").write(open(PLAIN, "rb").read()[: os.path.getsize(PLAIN) // 2])
+r = bk(A, "verify", "--file", CUT)
+check("обрезанный архив → 🔴 «не читается», код 1", r.returncode == 1 and first(r).startswith("🔴") and "не восстановится" in first(r), (r.stdout, r.stderr))
+EMPTY = os.path.join(T, "empty.tar.gz"); open(EMPTY, "wb").close()
+r = bk(A, "verify", "--file", EMPTY)
+check("пустой файл → 🔴 «файл пустой»", r.returncode == 1 and "пустой" in first(r), first(r))
+r = bk(A, "verify", "--file", os.path.join(T, "net-takoy.tar.gz"))
+check("--file на несуществующий → 🔴 «копии нет»", r.returncode == 1 and "копии нет" in first(r), first(r))
+
+# 7. не копия: архив без описи
+NOMAN = os.path.join(T, "noman.tar.gz")
+with tarfile.open(NOMAN, "w:gz") as b:
+    i = tarfile.TarInfo("mila/skills/x.md"); i.size = 2; b.addfile(i, io.BytesIO(b"x\n"))
+r = bk(A, "verify", "--file", NOMAN)
+check("архив без MANIFEST.json → 🔴 «это не копия mila backup»", r.returncode == 1 and "не копия mila backup" in first(r), first(r))
+
+# 8. копия старого вида — без сумм: 🟡, целость не проверить
+OLDKIND = os.path.join(T, "oldkind.tar.gz")
+with tarfile.open(PLAIN, "r:gz") as a, tarfile.open(OLDKIND, "w:gz") as b:
+    for m in a.getmembers():
+        data = a.extractfile(m).read() if m.isfile() else b""
+        if m.name == "mila/MANIFEST.json":
+            man = json.loads(data); man.pop("files", None); data = json.dumps(man).encode()
+        m.size = len(data); b.addfile(m, io.BytesIO(data))
+r = bk(A, "verify", "--file", OLDKIND)
+check("копия без сумм → 🟡 «опись без сумм», код 0", r.returncode == 0 and first(r).startswith("🟡") and "опись без сумм" in first(r), first(r))
+
+# 9. зашифрованная: без ключа — файл цел, 🟡; с ключом — 🟢; не тот ключ — 🔴; битый .cms — 🔴
+def pair(name):
+    k, c = os.path.join(T, name + "-zakr.pem"), os.path.join(T, name + "-cert.pem")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", k, "-out", c, "-days", "1", "-subj", "/CN=" + name], capture_output=True, check=True)
+    return k, c
+KEY, CERT = pair("klient-x"); KEY2, _ = pair("chuzhoj")
+ENC = os.path.join(A, "enc"); r = bk(A, "run", "--out", ENC, "--encrypt-to", CERT); CMS = (glob.glob(os.path.join(ENC, "*.cms")) or [""])[0]
+check("контроль: зашифрованная копия собрана", r.returncode == 0 and CMS, r.stderr)
+r = bk(A, "verify", "--out", ENC)
+check("зашифрованная без ключа → 🟡 «файл цел, содержимое здесь не проверить», код 0, подсказка с --key", r.returncode == 0 and first(r).startswith("🟡")
+      and "содержимое здесь не проверить" in first(r) and "--key" in r.stdout, (r.stdout, r.stderr))
+before_tmp = snapshot(TMP)
+r = bk(A, "verify", "--out", ENC, "--key", KEY)
+check("зашифрованная с ключом клиента → 🟢 восстановится, опись N из N", r.returncode == 0 and first(r).startswith("🟢") and "по описи %d из %d" % (len(FILES), len(FILES)) in first(r), (r.stdout, r.stderr))
+check("открытый архив после пробы на диске не остался", snapshot(TMP) == before_tmp, snapshot(TMP))
+r = bk(A, "verify", "--out", ENC, "--key", KEY2)
+check("не тот ключ → 🔴 «не расшифровалась»", r.returncode == 1 and "не расшифровалась" in first(r), (r.stdout, r.stderr))
+BROKEN = os.path.join(T, "broken.tar.gz.cms"); open(BROKEN, "wb").write(os.urandom(300))
+r = bk(A, "verify", "--file", BROKEN)
+check("битый .cms без ключа → 🔴 «повреждён»", r.returncode == 1 and "повреждён" in first(r), (r.stdout, r.stderr))
+
+# 10. restore после переделки — как прежде (контроль рефакторинга)
+B = home("B"); r = bk(B, "restore", "--file", PLAIN)
+check("контроль: restore открытой копии в пустой дом — 🟢, положено N", r.returncode == 0 and "положено %d" % len(FILES) in r.stdout, (r.stdout, r.stderr))
+check("контроль: в доме Б файлы те же", all(open(os.path.join(B, k), encoding="utf-8").read() == v for k, v in FILES.items()))
+r = bk(B, "restore", "--file", BAD)
+check("контроль: restore порченой копии — отказ назван в stderr, код 1", r.returncode == 1 and "не сходится с описью" in r.stderr, (r.stdout, r.stderr))
+print("итог %d/%d" % (ok, n))
+sys.exit(0 if ok == n else 1)

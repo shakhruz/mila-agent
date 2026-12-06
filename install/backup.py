@@ -21,6 +21,7 @@
   backup.py run --out DIR   # положить в конкретное место
   backup.py list            # какие архивы есть
   backup.py restore --file АРХИВ [--key КЛЮЧ] [--dry-run]   # на новой машине: разложить копию по местам
+  backup.py verify [--file АРХИВ] [--key КЛЮЧ]   # репетиция: восстановится ли последняя копия (во временном доме, без записи)
 """
 import argparse
 import contextlib
@@ -497,92 +498,112 @@ def cmd_decrypt(src, key, out):
     return 0
 
 
+def _open_copy(src, key):
+    """Копия к чтению: .tar.gz как есть; .cms — расшифрованная закрытым ключом клиента во временную папку (0700).
+    Возвращает (путь к открытому архиву, временная папка или None, код ошибки или 0)."""
+    if not src.endswith(".cms"):
+        return src, None, 0
+    if not key:
+        return None, None, 2
+    tmpdir = tempfile.mkdtemp(prefix="mila-restore-")            # убирается вызывающим
+    plain = os.path.join(tmpdir, "a.tar.gz")
+    with open(os.devnull, "w") as dn, contextlib.redirect_stdout(dn):
+        rc = cmd_decrypt(src, key, plain)
+    if rc != 0:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        return None, None, rc
+    return plain, tmpdir, 0
+
+
+def _restore_into(src, where, single, side, dry_run):
+    """Разложить открытый архив по местам `where` (раздел → путь). Общая часть restore и verify.
+    Возвращает словарь: done (положено/на месте/расхождений/отказов), checked, total (файлов в описи или None — копия без сумм),
+    lost (есть в описи, нет в архиве); при негодном архиве — {"error": строка}."""
+    done = {"placed": 0, "same": 0, "conflict": 0, "refused": 0}
+    try:
+        tar = tarfile.open(src, "r:gz")
+        members = tar.getmembers()
+    except (tarfile.TarError, OSError, EOFError) as e:
+        return {"error": "архив не читается: %s" % e}
+    with tar:
+        if "mila/MANIFEST.json" not in [m.name for m in members]:
+            return {"error": "это не копия mila backup (нет mila/MANIFEST.json). Архив выгрузки ставит mila restore"}
+        try:
+            man = json.load(tar.extractfile("mila/MANIFEST.json"))
+            sums = man.get("files") if isinstance(man, dict) else None
+        except (ValueError, KeyError, AttributeError):
+            return {"error": "опись копии не читается — не ставлю ничего"}
+        if not isinstance(sums, dict):
+            sums = None                                      # копия старого вида, без сумм: ставим, но говорим об этом
+        checked = 0
+        seen = set()
+        for m in members:
+            parts = m.name.split("/")
+            if m.name == "mila/MANIFEST.json" or m.isdir():
+                continue
+            seen.add(m.name)
+            k = parts[1] if len(parts) > 1 else ""
+            rel = "/".join(parts[2:])
+            if (not m.isfile() or parts[0] != "mila" or k not in where or ".." in parts or "" in parts
+                    or (k in single) != (rel == "") or _never_name(os.path.basename(m.name))):
+                done["refused"] += 1
+                print("  отказ (чужой раздел, ссылка или небезопасный путь): %s" % m.name, file=sys.stderr)
+                continue
+            dst = os.path.join(where[k], rel) if rel else where[k]
+            data = tar.extractfile(m).read()
+            if sums is not None:
+                if sums.get(m.name) != hashlib.sha256(data).hexdigest():      # файла нет в описи или он не тот, что записан
+                    done["refused"] += 1
+                    print("  отказ (не сходится с описью копии): %s" % m.name, file=sys.stderr)
+                    continue
+                checked += 1
+            if os.path.lexists(dst):
+                if os.path.isfile(dst) and not os.path.islink(dst) and open(dst, "rb").read() == data:
+                    done["same"] += 1
+                    continue
+                done["conflict"] += 1
+                if not dry_run:
+                    cf = os.path.join(side, k, rel) if rel else os.path.join(side, k)
+                    os.makedirs(os.path.dirname(cf), mode=0o700, exist_ok=True)
+                    with open(os.open(cf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+                        f.write(data)
+                continue
+            done["placed"] += 1
+            if not dry_run:
+                os.makedirs(os.path.dirname(dst), mode=0o700, exist_ok=True)
+                with open(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700 if m.mode & 0o100 else 0o600), "wb") as f:
+                    f.write(data)
+                os.utime(dst, (m.mtime, m.mtime))
+    lost = sorted(set(sums) - seen) if sums is not None else []
+    return {"done": done, "checked": checked, "total": len(sums) if sums is not None else None, "lost": lost}
+
+
 def cmd_restore(src, key=None, dry_run=False):
     """Копия → дом на новой машине. Берёт архив этой же команды (.tar.gz или .cms с закрытым ключом клиента),
     раскладывает по тем же местам, откуда он собран. Существующий файл не перезаписывается: совпал — пропуск,
     отличается — версия из копии ложится рядом, в mila-restore/<время>/conflicts/. Открытый архив от .cms на диске не остаётся."""
-    tmpdir = None
+    src, tmpdir, rc = _open_copy(src, key)
+    if rc == 2:
+        print("🔴 restore: копия зашифрована — нужен --key (закрытый ключ клиента)", file=sys.stderr)
+        return 2
+    if rc:
+        return rc
     try:
-        if src.endswith(".cms"):
-            if not key:
-                print("🔴 restore: копия зашифрована — нужен --key (закрытый ключ клиента)", file=sys.stderr)
-                return 2
-            tmpdir = tempfile.mkdtemp(prefix="mila-restore-")            # 0700, убирается в finally
-            plain = os.path.join(tmpdir, "a.tar.gz")
-            with open(os.devnull, "w") as dn, contextlib.redirect_stdout(dn):
-                rc = cmd_decrypt(src, key, plain)
-            if rc != 0:
-                return rc
-            src = plain
         where = {k: p for k, p, _w in ITEMS}
         single = {k for k, p, _w in ITEMS if os.path.splitext(p)[1] and k not in ("work", "memory")}   # разделы-файлы: settings.json, CHATS.md…
         side = os.path.join(CLAUDE_DIR, "mila-restore", datetime.now().strftime("%Y%m%d-%H%M%S"), "conflicts")
-        done = {"placed": 0, "same": 0, "conflict": 0, "refused": 0}
-        try:
-            tar = tarfile.open(src, "r:gz")
-            members = tar.getmembers()
-        except (tarfile.TarError, OSError, EOFError) as e:
-            print("🔴 restore: архив не читается: %s" % e, file=sys.stderr)
+        r = _restore_into(src, where, single, side, dry_run)
+        if "error" in r:
+            print("🔴 restore: %s" % r["error"], file=sys.stderr)
             return 1
-        with tar:
-            if "mila/MANIFEST.json" not in [m.name for m in members]:
-                print("🔴 restore: это не копия mila backup (нет mila/MANIFEST.json). Архив выгрузки ставит mila restore", file=sys.stderr)
-                return 1
-            try:
-                man = json.load(tar.extractfile("mila/MANIFEST.json"))
-                sums = man.get("files") if isinstance(man, dict) else None
-            except (ValueError, KeyError, AttributeError):
-                print("🔴 restore: опись копии не читается — не ставлю ничего", file=sys.stderr)
-                return 1
-            if not isinstance(sums, dict):
-                sums = None                                      # копия старого вида, без сумм: ставим, но говорим об этом
-            checked = 0
-            seen = set()
-            for m in members:
-                parts = m.name.split("/")
-                if m.name == "mila/MANIFEST.json" or m.isdir():
-                    continue
-                seen.add(m.name)
-                k = parts[1] if len(parts) > 1 else ""
-                rel = "/".join(parts[2:])
-                if (not m.isfile() or parts[0] != "mila" or k not in where or ".." in parts or "" in parts
-                        or (k in single) != (rel == "") or _never_name(os.path.basename(m.name))):
-                    done["refused"] += 1
-                    print("  отказ (чужой раздел, ссылка или небезопасный путь): %s" % m.name, file=sys.stderr)
-                    continue
-                dst = os.path.join(where[k], rel) if rel else where[k]
-                data = tar.extractfile(m).read()
-                if sums is not None:
-                    if sums.get(m.name) != hashlib.sha256(data).hexdigest():      # файла нет в описи или он не тот, что записан
-                        done["refused"] += 1
-                        print("  отказ (не сходится с описью копии): %s" % m.name, file=sys.stderr)
-                        continue
-                    checked += 1
-                if os.path.lexists(dst):
-                    if os.path.isfile(dst) and not os.path.islink(dst) and open(dst, "rb").read() == data:
-                        done["same"] += 1
-                        continue
-                    done["conflict"] += 1
-                    if not dry_run:
-                        cf = os.path.join(side, k, rel) if rel else os.path.join(side, k)
-                        os.makedirs(os.path.dirname(cf), mode=0o700, exist_ok=True)
-                        with open(os.open(cf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
-                            f.write(data)
-                    continue
-                done["placed"] += 1
-                if not dry_run:
-                    os.makedirs(os.path.dirname(dst), mode=0o700, exist_ok=True)
-                    with open(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700 if m.mode & 0o100 else 0o600), "wb") as f:
-                        f.write(data)
-                    os.utime(dst, (m.mtime, m.mtime))
-        lost = sorted(set(sums) - seen) if sums is not None else []
+        done, lost = r["done"], r["lost"]
         print("%s восстановление%s: положено %d, уже на месте %d, расхождений %d, отказов %d"
               % ("🟢" if not done["refused"] and not lost else "🟡", " (проба, на диск не писала)" if dry_run else "",
                  done["placed"], done["same"], done["conflict"], done["refused"]))
-        if sums is None:
+        if r["total"] is None:
             print("   опись без сумм (копия старого вида) — сверка файлов с описью пропущена")
         else:
-            print("   целость по описи: %d из %d%s" % (checked, len(sums), "" if not lost else " · в архиве нет: %d (%s%s)"
+            print("   целость по описи: %d из %d%s" % (r["checked"], r["total"], "" if not lost else " · в архиве нет: %d (%s%s)"
                   % (len(lost), ", ".join(lost[:3]), " …" if len(lost) > 3 else "")))
             print("   (суммы лежат в самой копии и не подписаны: это проверка целости — битый диск, недокачка, — не подлинности)")
         if done["conflict"] and not dry_run:
@@ -592,6 +613,82 @@ def cmd_restore(src, key=None, dry_run=False):
     finally:
         if tmpdir:
             shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+VERIFY_FRESH_H = 26   # копия старше — жёлтая строка: ночная копия не состоялась
+
+
+def cmd_verify(out_dir, file=None, key=None):
+    """Репетиция восстановления: восстановится ли копия, на которую рассчитывают. Берёт последнюю копию из папки
+    (или --file), раскладывает её в пустой временный дом ПРОБОЙ — на диск ничего не пишет, свой дом не трогает —
+    и сверяет каждый файл с описью. Первая строка — вердикт: 🟢 восстановится · 🟡 есть что сказать · 🔴 не восстановится
+    (код 1 — тогда строка хозяину). Зашифрованную копию без ключа на этой машине не открыть: проверяется только то,
+    что файл цел как CMS; содержимое проверяет клиент своим ключом: verify --key."""
+    if file:
+        src = os.path.expanduser(file)
+        if not os.path.isfile(src):
+            print("🔴 копии нет: %s" % src)
+            return 1
+    else:
+        rows = archives(out_dir)
+        if not rows:
+            print("🔴 копий нет ни одной в %s — восстанавливать нечего. Создать: backup.py run" % out_dir)
+            return 1
+        src = os.path.join(out_dir, max(rows, key=lambda r: r[2])[0])
+    name = os.path.basename(src)
+    st = os.stat(src)
+    age_h = (time.time() - st.st_mtime) / 3600.0
+    about = "%s (%s, %s, %.0f ч)" % (name, human_size(st.st_size), datetime.fromtimestamp(st.st_mtime).strftime("%d.%m %H:%M"), age_h)
+    notes = []
+    if age_h > VERIFY_FRESH_H:
+        notes.append("копии %.0f часов — ночная копия не состоялась" % age_h)
+    if st.st_size == 0:
+        print("🔴 копия %s: файл пустой — не восстановится" % about)
+        return 1
+
+    if src.endswith(".cms") and not key:
+        r = subprocess.run(["openssl", "cms", "-cmsout", "-inform", "DER", "-noout", "-in", src], capture_output=True, text=True)
+        if r.returncode != 0:
+            print("🔴 копия %s: зашифрованный файл повреждён — не восстановится (%s)" % (about, (r.stderr.strip().splitlines() or ["openssl"])[-1][:120]))
+            return 1
+        print("🟡 копия %s: зашифрована ключом клиента — файл цел, содержимое здесь не проверить%s"
+              % (about, "; " + "; ".join(notes) if notes else ""))
+        print("   проверка у клиента, его ключом: backup.py verify --file %s --key <закрытый ключ>" % name)
+        return 0
+
+    plain, tmpdir, rc = _open_copy(src, key)
+    if rc:
+        print("🔴 копия %s: не расшифровалась — не тот ключ или файл повреждён" % about)
+        return 1
+    home = tempfile.mkdtemp(prefix="mila-verify-")               # пустой дом: всё из копии должно «лечь»; на диск не пишем
+    try:
+        where = {k: os.path.join(home, k, os.path.basename(p)) for k, p, _w in ITEMS}
+        single = {k for k, p, _w in ITEMS if os.path.splitext(p)[1] and k not in ("work", "memory")}
+        with open(os.devnull, "w") as dn, contextlib.redirect_stderr(dn):   # отказы — в счёт, не на экран
+            r = _restore_into(plain, where, single, os.path.join(home, "conflicts"), True)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+    if "error" in r:
+        print("🔴 копия %s: не восстановится — %s" % (about, r["error"]))
+        return 1
+    done, lost = r["done"], r["lost"]
+    bad = []
+    if done["refused"]:
+        bad.append("отказов %d (файл не сходится с описью или путь небезопасный)" % done["refused"])
+    if lost:
+        bad.append("в архиве нет %d из описи (%s%s)" % (len(lost), ", ".join(lost[:3]), " …" if len(lost) > 3 else ""))
+    if r["total"] is None:
+        notes.append("опись без сумм (копия старого вида) — целость файлов не проверить")
+    if bad:
+        print("🔴 копия %s: не восстановится целиком — %s" % (about, "; ".join(bad)))
+        return 1
+    print("%s копия %s: восстановится — файлов %d, по описи %s%s"
+          % ("🟡" if notes else "🟢", about, done["placed"], "%d из %d" % (r["checked"], r["total"]) if r["total"] is not None else "—",
+             "; " + "; ".join(notes) if notes else ""))
+    print("   (проба во временном доме, на диск не писала; целость по описи — не подлинность)")
+    return 0
 
 
 def cmd_run(out_dir, target=None, keep=7, encrypt_to=None):
@@ -825,7 +922,7 @@ def cmd_list(out_dir):
 def main():
     ap = argparse.ArgumentParser(description="Бэкап памяти агента")
     ap.add_argument("command", nargs="?", default="status",
-                    choices=["status", "run", "list", "decrypt", "restore"])
+                    choices=["status", "run", "list", "decrypt", "restore", "verify"])
     ap.add_argument("--out", default=DEFAULT_OUT, help="куда складывать архивы")
     ap.add_argument("--to", default=os.environ.get("MILA_BACKUP_TARGET"),
                     help="куда отправить копию: user@host:/path "
@@ -834,8 +931,8 @@ def main():
                     help="сколько архивов держать локально")
     ap.add_argument("--encrypt-to", default=os.environ.get("MILA_BACKUP_ENCRYPT_TO"),
                     help="сертификат клиента (PEM): архив шифруется им, открытый не хранится и не отправляется")
-    ap.add_argument("--file", help="decrypt, restore: какой архив взять (.cms или .tar.gz)")
-    ap.add_argument("--key", help="decrypt, restore: закрытый ключ клиента (PEM)")
+    ap.add_argument("--file", help="decrypt, restore, verify: какой архив взять (.cms или .tar.gz)")
+    ap.add_argument("--key", help="decrypt, restore, verify: закрытый ключ клиента (PEM)")
     ap.add_argument("--dry-run", action="store_true", help="restore: показать счёт, на диск не писать")
     ap.add_argument("--dest", help="decrypt: куда положить открытый архив")
     args = ap.parse_args()
@@ -855,6 +952,8 @@ def main():
             print("restore: нужен --file (и --key для .cms)", file=sys.stderr)
             return 2
         return cmd_restore(os.path.expanduser(args.file), args.key, args.dry_run)
+    if args.command == "verify":
+        return cmd_verify(out, args.file, args.key)
     return cmd_list(out)
 
 
