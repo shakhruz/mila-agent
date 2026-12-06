@@ -388,6 +388,22 @@ deleted by whoever is trying to work, so the dangerous ones use regular
 expressions and draw the line precisely: root and system directories refused,
 `rm -rf /tmp/scratch` left alone.
 
+## One memory on several devices (step 1: the journal)
+
+```
+$ mila memory status
+$ mila memory scan && mila memory sync ~/uzel
+```
+
+Memory cards are files, and files do not travel well between a server, a Mac and a
+laptop. `mila memory` keeps an append-only journal of events per device (a card written,
+a card forgotten) and treats the files in `memory/` as its projection: a change made on
+another device lands in the file, two changes made without a connection keep both versions,
+«forget» erases everywhere, and a card marked `local-only` never leaves the device — by
+code, not by promise. Visibility is `personal` by default (the owner's own devices);
+`team` is a deliberate step up. For now the exchange goes through a shared folder
+(`sync <folder>`); the network node is the next step.
+
 ## What is worth backing up
 
 ```

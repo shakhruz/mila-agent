@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Единая память Милы — прототип этапа 1–2 (PLAN.md): журнал неизменяемых событий, файлы памяти как его проекция,
+узел памяти со сквозным номером, обмен по курсору. Только стандартная библиотека, сети нет: «узел» — папка, обмен — вызовы.
+
+Событие: {id, ts, device, vis, kind, key, text, ref?, seq?}
+  vis  — local-only (не покидает устройство — по коду) · personal (устройства владельца) · team (команда клиента)
+  kind — card (карточка памяти: key = путь файла в memory/, text = содержимое) · forget (забыть key на всех устройствах)
+  ref  — id события, которое это событие поправляет; seq — номер, который даёт узел (единый порядок для всех устройств)
+
+Устройство: Device(dir, memory_dir, device_id, default_vis)
+  scan()     файлы → события: новая или изменённая карточка становится событием (правка — со ссылкой на прежнее)
+  to_send()  что отдать узлу: свои, ещё не отданные, кроме local-only
+  merge()    принять события узла: без дублей, local-only извне не принимаем, порядок — по seq
+  project()  события → файлы: чужая правка ложится в файл; если файл здесь тоже правили — обе версии целы (_konflikty/)
+Узел: Hub(dir) — accept(device, events) даёт seq; pull(device, after, role) отдаёт после курсора (personal — только владельцу);
+  revoke(device) — отозванное устройство ничего не получает и не сдаёт.
+"""
+import hashlib, json, os, re, socket, sys, time, uuid
+
+VIS = ("local-only", "personal", "team")
+KINDS = ("card", "forget")
+MAX_TEXT = 200_000
+ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+KEY_RX = re.compile(r"^[^/\x00][^\x00]{0,300}$")
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def valid(e):
+    return (isinstance(e, dict) and isinstance(e.get("id"), str) and bool(ID_RX.match(e["id"])) and isinstance(e.get("ts"), (int, float))
+            and isinstance(e.get("device"), str) and bool(ID_RX.match(e["device"])) and e.get("vis") in VIS and e.get("kind") in KINDS
+            and isinstance(e.get("key"), str) and bool(KEY_RX.match(e["key"])) and ".." not in e["key"].split("/")
+            and isinstance(e.get("text"), str) and len(e["text"]) <= MAX_TEXT and (e.get("ref") is None or isinstance(e["ref"], str)))
+
+
+def _read(path):
+    out = []
+    try:
+        for line in open(path, encoding="utf-8"):
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    return out
+
+
+def _write(path, rows):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
+
+
+def _state(path, default):
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _save(path, obj):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+class Device:
+    def __init__(self, dir, memory_dir, device_id, default_vis="local-only", now=time.time):
+        assert ID_RX.match(device_id) and default_vis in VIS
+        self.dir, self.mem, self.id, self.default_vis, self.now = dir, memory_dir, device_id, default_vis, now
+        self.jpath = os.path.join(dir, "journal.jsonl")
+        self.spath = os.path.join(dir, "state.json")   # sent: [id], cursor: seq, files: {key: sha того, что проекция знает}, vis: {key: vis}
+
+    def events(self):
+        """Журнал устройства. Разбор кэшируется по отпечатку файла (время, размер): круг обмена читает журнал один раз."""
+        try:
+            st = os.stat(self.jpath); fp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return []
+        if getattr(self, "_ev_fp", None) != fp:
+            self._ev = [e for e in _read(self.jpath) if valid(e)]; self._ev_fp = fp
+        return [dict(e) for e in self._ev]
+
+    def state(self):
+        s = _state(self.spath, {})
+        s.setdefault("sent", []); s.setdefault("cursor", 0); s.setdefault("files", {}); s.setdefault("vis", {}); s.setdefault("stat", {})
+        return s
+
+    def _files(self):
+        out = {}
+        for root, dirs, files in os.walk(self.mem):
+            dirs[:] = [d for d in sorted(dirs) if not d.startswith("_") and d not in ("days", "weeks", "months")]
+            for f in sorted(files):
+                if f.endswith(".md"):
+                    p = os.path.join(root, f)
+                    if not os.path.islink(p):
+                        try:
+                            out[os.path.relpath(p, self.mem)] = open(p, encoding="utf-8").read()
+                        except (OSError, UnicodeDecodeError):
+                            pass
+        return out
+
+    def _shas(self, s):
+        """key → sha файла памяти сейчас. Файл перечитывается, только если изменились время или размер (s["stat"])."""
+        out = {}
+        for root, dirs, files in os.walk(self.mem):
+            dirs[:] = [d for d in sorted(dirs) if not d.startswith("_") and d not in ("days", "weeks", "months")]
+            for f in sorted(files):
+                if not f.endswith(".md"):
+                    continue
+                p = os.path.join(root, f)
+                if os.path.islink(p):
+                    continue
+                key = os.path.relpath(p, self.mem)
+                try:
+                    st = os.stat(p); was = s["stat"].get(key)
+                    if was and was[0] == st.st_mtime_ns and was[1] == st.st_size:
+                        out[key] = was[2]; continue
+                    h = sha(open(p, encoding="utf-8").read()); s["stat"][key] = [st.st_mtime_ns, st.st_size, h]; out[key] = h
+                except (OSError, UnicodeDecodeError):
+                    pass
+        for gone in set(s["stat"]) - set(out):
+            s["stat"].pop(gone, None)
+        return out
+
+    def _put(self, s, key, text):
+        path = os.path.join(self.mem, key); os.makedirs(os.path.dirname(path) or self.mem, exist_ok=True)
+        open(path, "w", encoding="utf-8").write(text); st = os.stat(path); s["stat"][key] = [st.st_mtime_ns, st.st_size, sha(text)]
+
+    def _last(self, evs=None):
+        """key → последнее событие по этому ключу (по seq узла, свои неотданные — после)."""
+        last = {}
+        for e in sorted(evs if evs is not None else self.events(), key=lambda e: (e.get("seq") is None, e.get("seq") or 0, e["ts"], e["id"])):
+            last[e["key"]] = e
+        return last
+
+    def set_vis(self, key, vis):
+        """Поднять или опустить видимость карточки — явное действие человека. Действует на следующие события; ОПУСКАНИЕ
+        действует и на свои ещё не отданные события этой карточки (карточка, помеченная «только здесь» до первого обмена, не уйдёт).
+        Поднятие прежних версий не трогает: текст, написанный как «только здесь», не должен уехать задним числом — уходит
+        только новая версия. Что уже ушло — не отозвать (это и есть причина «закрыто по умолчанию»)."""
+        assert vis in VIS
+        s = self.state(); s["vis"][key] = vis
+        sent = set(s["sent"]); evs = self.events(); changed = 0
+        for e in evs:
+            if e["device"] == self.id and e["key"] == key and e["id"] not in sent and VIS.index(vis) < VIS.index(e["vis"]):
+                e["vis"] = vis; changed += 1
+        if changed:
+            _write(self.jpath, evs)
+        _save(self.spath, s)
+        return changed
+
+    def scan(self):
+        """Файлы → события. Возвращает новые события."""
+        evs = self.events(); s = self.state(); last = self._last(evs); new = []
+        shas = self._shas(s)
+        for key, h in shas.items():
+            if s["files"].get(key) == h:
+                continue
+            try:
+                text = open(os.path.join(self.mem, key), encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            prev = last.get(key)
+            e = {"id": "e" + uuid.uuid4().hex, "ts": self.now(), "device": self.id, "vis": s["vis"].get(key, prev["vis"] if prev and prev["kind"] == "card" else self.default_vis),
+                 "kind": "card", "key": key, "text": text[:MAX_TEXT]}
+            if prev:
+                e["ref"] = prev["id"]
+            new.append(e); s["files"][key] = sha(text)
+        if new:
+            _write(self.jpath, evs + new)
+        _save(self.spath, s)
+        return new
+
+    def forget(self, key):
+        """«Забыть»: событие, которое исполняется на всех устройствах; здесь — сразу (файл и тексты прежних событий)."""
+        prev = self._last().get(key)
+        e = {"id": "e" + uuid.uuid4().hex, "ts": self.now(), "device": self.id, "vis": prev["vis"] if prev else self.default_vis,
+             "kind": "forget", "key": key, "text": ""}
+        if prev:
+            e["ref"] = prev["id"]
+        _write(self.jpath, self.events() + [e]); self.project()
+        return e
+
+    def to_send(self):
+        sent = set(self.state()["sent"])
+        return [e for e in self.events() if e["device"] == self.id and e["vis"] != "local-only" and e["id"] not in sent]
+
+    def mark_sent(self, accepted):
+        """accepted — события, как их вернул узел (с seq): запоминаем номер у своих."""
+        if not accepted:
+            return
+        s = self.state(); by = {e["id"]: e for e in accepted}; evs = self.events()
+        for e in evs:
+            if e["id"] in by:
+                e["seq"] = by[e["id"]]["seq"]
+        s["sent"] = sorted(set(s["sent"]) | set(by)); _write(self.jpath, evs); _save(self.spath, s)
+
+    def merge(self, remote, cursor=None):
+        evs = self.events(); have = {e["id"] for e in evs}; n = 0
+        for r in remote:
+            if not valid(r) or r["vis"] == "local-only" or r["id"] in have or not isinstance(r.get("seq"), int):
+                continue
+            evs.append(dict(r)); have.add(r["id"]); n += 1
+        s = self.state(); was = s["cursor"]
+        if cursor is not None:
+            s["cursor"] = max(int(cursor), s["cursor"])
+        if n:
+            _write(self.jpath, evs)
+        if n or s["cursor"] != was:
+            _save(self.spath, s)
+        return n
+
+    def project(self):
+        """События → файлы. Возвращает {"written": [...], "removed": [...], "conflicts": [...]}."""
+        evs = self.events(); s = self.state(); last = self._last(evs); files = self._shas(s)
+        out = {"written": [], "removed": [], "conflicts": []}
+        forgotten = {k for k, e in last.items() if e["kind"] == "forget"}
+        if forgotten:                                            # забыть — и в прежних событиях журнала текста не остаётся
+            for e in evs:
+                if e["key"] in forgotten and e["kind"] == "card":
+                    e["text"] = ""
+            _write(self.jpath, evs)
+        by_key = {}
+        for x in evs:
+            by_key.setdefault(x["key"], []).append(x)
+        for key, e in last.items():
+            path = os.path.join(self.mem, key)
+            if e["kind"] == "forget":
+                if os.path.isfile(path):
+                    os.remove(path); out["removed"].append(key)
+                for c in self._conflict_files(key):
+                    os.remove(c)
+                s["files"].pop(key, None); s["stat"].pop(key, None); continue
+            here = files.get(key); want = sha(e["text"])
+            if here is not None and here != want and s["files"].get(key) != here:
+                continue      # файл здесь создали или правили, а событием это ещё не стало — не затираем: сначала scan(), потом проекция
+            if here is None or here != want:
+                self._put(s, key, e["text"]); out["written"].append(key)
+            s["files"][key] = want
+            # конфликт смысла: две правки одной и той же версии с разных устройств. В файле — поздняя по номеру узла,
+            # другая лежит рядом и названа; следующая правка поверх победившей снимает расхождение.
+            rivals = [x for x in by_key.get(key, ()) if x["kind"] == "card" and x["id"] != e["id"] and x.get("ref") == e.get("ref")
+                      and x["device"] != e["device"] and x["text"] and sha(x["text"]) != want]
+            for c in self._conflict_files(key):
+                os.remove(c)
+            if rivals:
+                cdir = os.path.join(self.mem, "_konflikty"); os.makedirs(cdir, mode=0o700, exist_ok=True)
+                for x in rivals:
+                    open(os.path.join(cdir, "%s.%s.md" % (key.replace("/", "__")[:-3], x["device"])), "w", encoding="utf-8").write(x["text"])
+                out["conflicts"].append(key)
+        _save(self.spath, s)
+        return out
+
+    def _conflict_files(self, key):
+        cdir = os.path.join(self.mem, "_konflikty"); pref = key.replace("/", "__")[:-3] + "."
+        try:
+            return [os.path.join(cdir, f) for f in os.listdir(cdir) if f.startswith(pref)]
+        except OSError:
+            return []
+
+    def news(self, after=0, limit=12):
+        """«Что было на других устройствах» после номера after — строки для начала сессии, без текста карточек:
+        устройство, что сделано, какая карточка. Забытое названо только словом «забыто» — без имени карточки."""
+        evs = [e for e in self.events() if e["device"] != self.id and isinstance(e.get("seq"), int) and e["seq"] > int(after)]
+        seen = {e["id"] for e in self.events()}; lines = []
+        gone = {k for k, e in self._last().items() if e["kind"] == "forget"}       # имя забытой карточки в сводке не звучит
+        for e in sorted(evs, key=lambda e: e["seq"]):
+            if e["kind"] == "card" and e["key"] in gone:
+                continue
+            if e["kind"] == "forget":
+                lines.append("%s · забыто по слову человека" % e["device"])
+            else:
+                lines.append("%s · %s · %s" % (e["device"], "правка" if e.get("ref") in seen else "новая карточка", e["key"]))
+        head = "На других устройствах с прошлого раза: %d" % len(lines) if lines else "На других устройствах с прошлого раза — без изменений"
+        more = ["…и ещё %d" % (len(lines) - limit)] if len(lines) > limit else []
+        return [head] + lines[-limit:] + more
+
+    def sync(self, hub, role="owner"):
+        """Один круг обмена: файлы → события → узлу; с узла → события → файлы. Возвращает счёт."""
+        self.scan()
+        acc = hub.accept(self.id, self.to_send())
+        self.mark_sent(acc)
+        got, cur = hub.pull(self.id, self.state()["cursor"], role)
+        before = self.state()["cursor"]
+        n = self.merge(got, cur)
+        return {"sent": len(acc), "received": n, "news": self.news(before), **self.project()}
+
+
+class Hub:
+    """Узел памяти одной личности: принимает события, даёт сквозной номер, отдаёт после курсора."""
+    def __init__(self, dir):
+        self.jpath = os.path.join(dir, "hub.jsonl"); self.spath = os.path.join(dir, "hub-state.json")
+
+    def _st(self):
+        s = _state(self.spath, {}); s.setdefault("revoked", []); return s
+
+    def revoke(self, device):
+        s = self._st(); s["revoked"] = sorted(set(s["revoked"]) | {device}); _save(self.spath, s)
+
+    def accept(self, device, events):
+        if device in self._st()["revoked"]:
+            return []
+        evs = _read(self.jpath); have = {e["id"]: e for e in evs}; out = []; seq = max([e["seq"] for e in evs] or [0])
+        for e in events:
+            if not valid(e) or e["vis"] == "local-only" or e["device"] != device:      # local-only узел не принимает, даже если прислали
+                continue
+            if e["id"] in have:
+                out.append(have[e["id"]]); continue
+            seq += 1; r = {k: e[k] for k in ("id", "ts", "device", "vis", "kind", "key", "text", "ref") if k in e}; r["seq"] = seq
+            evs.append(r); have[r["id"]] = r; out.append(r)
+        forgotten = {e["key"] for e in evs if e["kind"] == "forget"}
+        for e in evs:                                            # забытое — и на узле без текста
+            if e["key"] in forgotten and e["kind"] == "card" and e["seq"] < max(x["seq"] for x in evs if x["key"] == e["key"] and x["kind"] == "forget"):
+                e["text"] = ""
+        _write(self.jpath, evs)
+        return out
+
+    def pull(self, device, after=0, role="owner"):
+        """role: owner — устройство владельца (personal и team); team — цифровой сотрудник команды (только team)."""
+        if device in self._st()["revoked"]:
+            return [], after
+        evs = [e for e in _read(self.jpath) if e["seq"] > int(after) and (role == "owner" or e["vis"] == "team")]
+        allseq = [e["seq"] for e in _read(self.jpath)]
+        return evs, max(allseq or [int(after)])
+
+
+# ── Команда дома (этап 1: журнал в ядре + проекция, без сети; узел — папка) ──────────────────────────────────────────
+# mila memory status|scan|project|forget <карточка>|vis <карточка> <local-only|personal|team>|sync [папка узла]
+# Журнал устройства: $MILA_PAMYAT_DIR или ~/.local/state/mila/pamyat/<устройство>/ (journal.jsonl + state.json, 600).
+# Память: $MILA_MEMORY_DIR или ~/.claude/projects/<-путь-к-work->/memory. Устройство: $MILA_DEVICE_ID или имя машины.
+# Видимость новой карточки по умолчанию — personal (устройства владельца); local-only и team — карточкой через `vis`;
+# $MILA_PAMYAT_VIS меняет умолчание. На Маке Mila App и ядро в терминале пишут в один журнал — одно устройство.
+def _default_memory_dir():
+    work = os.path.realpath(os.path.expanduser(os.environ.get("MILA_WORK") or "~/work"))
+    claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    return os.path.join(claude, "projects", work.replace("/", "-"), "memory")
+
+
+def _device_from_env():
+    dev = os.environ.get("MILA_DEVICE_ID") or re.sub(r"[^A-Za-z0-9_-]", "-", socket.gethostname().split(".")[0])[:64] or "device"
+    vis = os.environ.get("MILA_PAMYAT_VIS") or "personal"
+    if vis not in VIS:
+        vis = "personal"
+    ddir = os.environ.get("MILA_PAMYAT_DIR") or os.path.expanduser(os.path.join("~/.local/state/mila/pamyat", dev))
+    mem = os.environ.get("MILA_MEMORY_DIR") or _default_memory_dir()
+    os.makedirs(ddir, mode=0o700, exist_ok=True)
+    return Device(ddir, mem, dev, vis)
+
+
+def main(argv=None):
+    a = list(sys.argv[1:] if argv is None else argv)
+    cmd = a[0] if a else "status"
+    d = _device_from_env()
+    if cmd == "status":
+        evs = d.events(); st = d.state()
+        out = {"device": d.id, "journal": d.jpath, "memory": d.mem, "events": len(evs), "cards": len({e["key"] for e in evs if e["kind"] == "card"}),
+               "unsent": len(d.to_send()), "cursor": st.get("cursor", 0), "default_vis": d.default_vis}
+        print(json.dumps(out, ensure_ascii=False)); return 0
+    if cmd == "scan":
+        new = d.scan(); print(json.dumps({"device": d.id, "new_events": len(new), "keys": [e["key"] for e in new][:20]}, ensure_ascii=False)); return 0
+    if cmd == "project":
+        r = d.project(); print(json.dumps({"device": d.id, "projected": r}, ensure_ascii=False)); return 0
+    if cmd == "forget":
+        if len(a) < 2: print("forget: нужна карточка (путь в memory/)", file=sys.stderr); return 2
+        e = d.forget(a[1]); print(json.dumps({"device": d.id, "forget": a[1], "event": e["id"] if e else None}, ensure_ascii=False)); return 0 if e else 1
+    if cmd == "vis":
+        if len(a) < 3 or a[2] not in VIS: print("vis: нужны карточка и видимость (%s)" % "|".join(VIS), file=sys.stderr); return 2
+        d.set_vis(a[1], a[2]); print(json.dumps({"device": d.id, "key": a[1], "vis": a[2]}, ensure_ascii=False)); return 0
+    if cmd == "sync":
+        hub_dir = a[1] if len(a) > 1 else os.environ.get("MILA_PAMYAT_HUB")
+        if not hub_dir: print("sync: нужна папка узла (аргумент или MILA_PAMYAT_HUB); сеть — этап 2", file=sys.stderr); return 2
+        r = d.sync(Hub(os.path.expanduser(hub_dir)), os.environ.get("MILA_PAMYAT_ROLE") or "owner")
+        print(json.dumps({"device": d.id, "sync": r}, ensure_ascii=False)); return 0
+    print("pamyat_zhurnal.py status|scan|project|forget <карточка>|vis <карточка> <видимость>|sync [папка узла]", file=sys.stderr); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
