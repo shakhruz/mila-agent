@@ -164,5 +164,6 @@
  "doctor.backup.10": "copy %s is fresh, but the rehearsal %s is older than two days",
  "doctor.backup.11": "copy %s, rehearsal %s — would restore",
  "doctor.backup.12": "(with a caveat — see mila backup status)",
- "doctor.backup.13": "The Scheduler has no backup job: schedule «mila backup run» at night followed by «mila backup verify»."
+ "doctor.backup.13": "The Scheduler has no backup job: schedule «mila backup run» at night followed by «mila backup verify».",
+ "doctor.backup.14": "the latest copy %s was not rehearsed yet; the last rehearsal was of %s, %s"
 }

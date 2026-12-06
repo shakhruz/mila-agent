@@ -171,5 +171,6 @@
  "doctor.backup.10": "备份 %s 是新的，但演练 %s 已超过两天",
  "doctor.backup.11": "备份 %s，演练 %s — 可以恢复",
  "doctor.backup.12": "（有保留 — 见 mila backup status）",
- "doctor.backup.13": "计划程序里没有备份任务：请在夜间安排 «mila backup run»，随后 «mila backup verify»。"
+ "doctor.backup.13": "计划程序里没有备份任务：请在夜间安排 «mila backup run»，随后 «mila backup verify»。",
+ "doctor.backup.14": "最新备份 %s 尚未演练；最近一次演练针对 %s，%s"
 }

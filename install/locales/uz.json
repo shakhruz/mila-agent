@@ -164,5 +164,6 @@
  "doctor.backup.10": "nusxa %s yangi, lekin sinov %s ikki kundan eski",
  "doctor.backup.11": "nusxa %s, sinov %s — tiklanar edi",
  "doctor.backup.12": "(izoh bilan — mila backup status ga qarang)",
- "doctor.backup.13": "Rejalashtiruvchida nusxa vazifasi yo‘q: kechasi «mila backup run» va keyin «mila backup verify» qo‘ying."
+ "doctor.backup.13": "Rejalashtiruvchida nusxa vazifasi yo‘q: kechasi «mila backup run» va keyin «mila backup verify» qo‘ying.",
+ "doctor.backup.14": "oxirgi nusxa %s hali sinalmagan; oxirgi sinov %s bo‘yicha, %s"
 }

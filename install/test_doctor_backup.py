@@ -17,9 +17,9 @@ def row(**env):
     return rows[0] if len(rows) == 1 else {"level": "?", "detail": str(rows)[:200], "fix": ""}
 def archive(age_h=1, name="mila-ivan-20261206-031500.tar.gz"):
     os.makedirs(OUT, exist_ok=True); p = os.path.join(OUT, name); open(p, "wb").close(); t = time.time() - age_h * 3600; os.utime(p, (t, t)); return p
-def mark(verdict="green", age_h=1, line="🟢 копия x: восстановится — файлов 9, по описи 9 из 9"):
+def mark(verdict="green", age_h=1, line="🟢 копия x: восстановится — файлов 9, по описи 9 из 9", archive="mila-ivan-20261206-031500.tar.gz"):
     t = time.localtime(time.time() - age_h * 3600)
-    json.dump({"t": time.strftime("%Y-%m-%dT%H:%M:%S", t) + "+05:00", "verdict": verdict, "archive": "x", "line": line}, open(os.path.join(OUT, ".last-verify.json"), "w"))
+    json.dump({"t": time.strftime("%Y-%m-%dT%H:%M:%S", t) + "+05:00", "verdict": verdict, "archive": archive, "line": line}, open(os.path.join(OUT, ".last-verify.json"), "w"))
 def jobs(*js): json.dump({"jobs": list(js)}, open(os.path.join(WORK, "schedule", "jobs.json"), "w"))
 try:
     r = row(); check("копий нет — жёлтая, «mila backup run», подсказка про Планировщик", r["level"] == "warn" and "no copies" in r["detail"] and "mila backup run" in r["fix"] and "Scheduler has no backup job" in r["fix"], r)
@@ -32,6 +32,9 @@ try:
     mark("yellow", line="🟡 копия x: зашифрована — содержимое здесь не проверить"); r = row(); check("жёлтая репетиция — зелёная строка с оговоркой", r["level"] == "ok" and "caveat" in r["detail"], r)
     mark("red", line="🔴 копия x: не восстановится целиком — отказов 2"); r = row(); check("красная репетиция — bad, строка вердикта и что делать", r["level"] == "bad" and "red:" in r["detail"] and "отказов 2" in r["detail"] and "would not restore" in r["fix"], r)
     mark("green", age_h=60); r = row(); check("репетиция старше 48 ч — жёлтая «older than two days»", r["level"] == "warn" and "older than two days" in r["detail"], r)
+    mark("green", age_h=1); archive(age_h=0.1, name="mila-ivan-20261207-031500.tar.gz"); r = row()
+    check("новая копия после репетиции по старой — жёлтая «not rehearsed yet», названы обе", r["level"] == "warn" and "was not rehearsed yet" in r["detail"] and "mila-ivan-20261207-031500.tar.gz" in r["detail"] and "of mila-ivan-20261206-031500.tar.gz" in r["detail"], r)
+    os.remove(os.path.join(OUT, "mila-ivan-20261207-031500.tar.gz"))
     archive(age_h=60); mark("green", age_h=1); r = row(); check("копия старше 48 ч — жёлтая с возрастом, важнее свежей репетиции", r["level"] == "warn" and "60 h old" in r["detail"] and "nightly" in r["fix"], r)
     archive(age_h=1); mark("green", age_h=1); r = row(MILA_LANG="ru"); check("по-русски — «Копия», «восстановилась бы»", r["name"] == "Копия" and "восстановилась бы" in r["detail"], r)
     open(os.path.join(OUT, ".last-verify.json"), "w").write("{broken"); r = row(); check("битая отметка — как «не репетировалось», без падения", r["level"] == "warn" and "never rehearsed" in r["detail"], r)

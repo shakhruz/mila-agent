@@ -392,7 +392,7 @@ def cmd_status(out_dir, target=None):
     when = datetime.fromtimestamp(mtime).strftime("%d.%m %H:%M")
     print("Архивы: %d, последний %s (%s, %s)"
           % (len(rows), name, human_size(size), when))
-    print(_verify_status_line(out_dir))
+    print(_verify_status_line(out_dir, max(rows, key=lambda r: r[2])[0]))
     plain = [n for n, _s, _m in rows if n.endswith(".tar.gz")]
     if plain and any(n.endswith(".tar.gz.cms") for n, _s, _m in rows):
         print("🟡 Открытых копий (без шифрования, остались с прошлого): %d — backup.py их не трогает, удаляет их сам владелец." % len(plain))
@@ -632,8 +632,9 @@ def _verify_mark(out_dir, verdict, name, line):
         pass
 
 
-def _verify_status_line(out_dir):
-    """Строка для status: последняя репетиция восстановления — когда и чем кончилась."""
+def _verify_status_line(out_dir, latest=None):
+    """Строка для status: последняя репетиция восстановления — когда и чем кончилась. Репетировалась не последняя копия
+    (ночью run сделал новую, а verify не прошёл) — жёлтая строка: человек читает «восстановилась бы» про последнюю копию."""
     try:
         m = json.load(open(os.path.join(out_dir, VERIFY_MARK), encoding="utf-8"))
         t = datetime.fromisoformat(m["t"])
@@ -644,7 +645,10 @@ def _verify_status_line(out_dir):
     word = {"green": "восстановилась бы", "yellow": "восстановилась бы, с оговоркой", "red": "НЕ восстановилась бы"}.get(m.get("verdict"), "итог неизвестен")
     stale = " · репетиция старше 48 ч" if age_h > 48 else ""
     name = m.get("archive") or "—"
-    return "%s Последняя репетиция %s: копия %s %s (%s)%s" % (mark, t.strftime("%d.%m %H:%M"), name, word, m.get("line", "")[:80], stale)
+    if latest and name != latest and m.get("verdict") != "red":   # красная репетиция важнее несовпадения имени: её показываем всегда
+        return "🟡 Последняя копия %s ещё не репетирована; последняя репетиция — по %s, %s (%s). Запустить: backup.py verify" % (latest, name, t.strftime("%d.%m %H:%M"), word)
+    other = " · это не последняя копия (%s не репетирована)" % latest if latest and name != latest else ""
+    return "%s Последняя репетиция %s: копия %s %s (%s)%s%s" % (mark, t.strftime("%d.%m %H:%M"), name, word, m.get("line", "")[:80], stale, other)
 
 
 def cmd_verify(out_dir, file=None, key=None):

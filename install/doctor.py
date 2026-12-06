@@ -495,7 +495,8 @@ def check_backup(rep):
     if not names:
         rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.2"), T("doctor.backup.3") + ("" if scheduled else " " + hint))
         return
-    last = max(os.path.getmtime(os.path.join(out, n)) for n in names)
+    latest = max(names, key=lambda n: os.path.getmtime(os.path.join(out, n)))
+    last = os.path.getmtime(os.path.join(out, latest))
     age_h = (time.time() - last) / 3600.0
     when = time.strftime("%d.%m %H:%M", time.localtime(last))
     try:
@@ -513,6 +514,9 @@ def check_backup(rep):
     vwhen = time.strftime("%d.%m %H:%M", time.localtime(vt))
     if verdict == "red":
         rep.add(BAD, T("doctor.backup.1"), T("doctor.backup.8") % (vwhen, (m.get("line") or "")[:90]), T("doctor.backup.9"))
+        return
+    if m.get("archive") != latest:
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.14") % (latest, m.get("archive") or "—", vwhen), T("doctor.backup.7") + ("" if scheduled else " " + hint))
         return
     if v_age_h > 48:
         rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.10") % (when, vwhen), T("doctor.backup.7") + ("" if scheduled else " " + hint))

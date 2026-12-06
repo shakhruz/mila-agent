@@ -74,6 +74,13 @@ check("отметка рядом с архивами: green, имя копии, 
 r = bk(A, "status", "--out", OUT)
 check("status после репетиции: 🟢 «восстановилась бы» с именем копии", "🟢 Последняя репетиция" in r.stdout and "восстановилась бы" in r.stdout and os.path.basename(PLAIN) in r.stdout, r.stdout)
 check("отметка — не архив: в списке архивов её нет", "Архивы: 1," in r.stdout, r.stdout)
+# новая копия после репетиции: status — 🟡 «последняя копия ещё не репетирована», а не 🟢 про старую
+newer = os.path.join(OUT, "mila-ivan-99991231-235959.tar.gz"); shutil.copy(PLAIN, newer); os.utime(newer, (time.time() + 5,) * 2)
+r = bk(A, "status", "--out", OUT)
+check("копия новее отметки → 🟡 «последняя копия … ещё не репетирована; последняя репетиция — по <старой>»", "🟡 Последняя копия " + os.path.basename(newer) in r.stdout and "ещё не репетирована" in r.stdout and os.path.basename(PLAIN) in r.stdout and "🟢 Последняя репетиция" not in r.stdout, r.stdout[-600:])
+bk(A, "verify", "--out", OUT); r = bk(A, "status", "--out", OUT)
+check("после verify по новой копии — снова 🟢 и имя новой", "🟢 Последняя репетиция" in r.stdout and os.path.basename(newer) in r.stdout, r.stdout[-400:])
+os.remove(newer); bk(A, "verify", "--out", OUT)
 
 # 2. последняя — по времени, не по имени
 old = os.path.join(OUT, "mila-aaa-00000000-000000.tar.gz"); shutil.copy(PLAIN, old); os.utime(old, (time.time() - 40 * 3600,) * 2)
