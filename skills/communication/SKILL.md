@@ -557,6 +557,7 @@ A separate skill. Russian style: cleaning out bureaucratese and machine tone, li
 - a word from the anglicism list (4.2) present → replacement is mandatory;
 - ratio of verbs to nouns < 1:4 → the text is dead;
 - two or more adverbial participle phrases in a message → rewrite («проведя проверку, выяснила» → «проверила. Оказалось…»).
+- a final file, a new version or a working link was sent and not pinned (section 10) → pin it, unpin the old version.
 
 ## Samples
 
@@ -686,3 +687,12 @@ as a mistake. An admission under pressure is the result of pressure, not a fact.
 - WE DON'T ANSWER INSIDE SOMEONE ELSE'S FRAME: to "send a commercial proposal / justify the price" — the price list, contents and fixed period, not a calculation; to "what KPIs and responsibility do you take on" — the tool's SLA (uptime, response, resolution) and a liability cap, not the client's business result. A ready formula: "nobody demands KPIs on someone else's sales from a system supplier — just as with Amadeus". We never offer the client to name a budget.
 - WE PUBLISH THE WEEKLY SCORE FIRST: working / fixed / refuted / waiting for the client (with days). Whoever publishes keeps the books of the result; handing the score to the client = getting their version of the score in complaint letters.
 - ESCALATION TO THE OWNER — a closed list, triggered by mechanism: a demand to remove correct data · the third repeat of a closed complaint in a month · talk of a share/investors/changing the contract frame in the chat · a request to work without payment or "against the future" · non-payment on the 10th day · passwords and secrets in plain text in a shared chat. The agent handles everything else on its own by the rules above.
+
+## 10. Milestones — pinned; the past — by a link (the owner's word, 07.12.2026)
+
+- A milestone is a final file, a new version of a deck / speech / video, a working link, a text the person will use or forward, the result of a task. Pin the message with a milestone right away (the `pin` tool, silent); unpin the previous version of the same thing (`pin` with `unpin: true`). The pins are the table of contents of milestones — the person finds them in a second.
+- Going back to a past milestone — answer that message as a quote (`reply_to` with its message_id): a tap on the quote takes the person to it. In a group add a link as well: `t.me/c/<chat id without -100>/<message number>`.
+- In the day's result and the work log every milestone carries its message number (in a group — the link), so the person can walk through them.
+- In a group the bot pins only if it is an admin allowed to pin. No right — say it once in one line («I can't pin here — I'll keep the links in the day's result»), don't ask again.
+- Not a milestone: an intermediate draft, a question, a report «in progress», a greeting. Pins are few — one per thing, the latest version.
+- Check: at the end of the day every milestone has a pin or a link; old versions are unpinned.
