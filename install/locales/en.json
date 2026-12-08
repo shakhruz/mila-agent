@@ -166,5 +166,8 @@
  "doctor.backup.12": "(with a caveat — see mila backup status)",
  "doctor.backup.13": "No nightly backup is set — neither a timer nor a Scheduler job: run install/install.sh again (it sets mila-backup: run + verify every night), or schedule «mila backup run, then mila backup verify».",
  "doctor.backup.14": "the latest copy %s was not rehearsed yet; the last rehearsal was of %s, %s",
- "doctor.backup.15": "%d copies, taking %s"
+ "doctor.backup.15": "%d copies, taking %s",
+ "doctor.backup.16": "no full rehearsal (with a real write) for %d days — the last one was %s; the weekly one did not happen",
+ "doctor.backup.17": "run a full rehearsal: mila backup verify --write; the nightly timer does it on Sundays — if it was set long ago, run install/install.sh again.",
+ "doctor.backup.18": "no full rehearsal (with a real write) yet"
 }

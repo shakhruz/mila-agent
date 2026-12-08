@@ -166,5 +166,8 @@
  "doctor.backup.12": "(izoh bilan — mila backup status ga qarang)",
  "doctor.backup.13": "Kechki nusxa yo‘q — na taymer, na Rejalashtiruvchi vazifasi: install/install.sh ni qayta ishga tushiring (mila-backup qo‘yadi: har kecha run + verify) yoki «mila backup run, keyin mila backup verify» vazifasini qo‘ying.",
  "doctor.backup.14": "oxirgi nusxa %s hali sinalmagan; oxirgi sinov %s bo‘yicha, %s",
- "doctor.backup.15": "nusxalar %d, hajmi %s"
+ "doctor.backup.15": "nusxalar %d, hajmi %s",
+ "doctor.backup.16": "to‘liq sinov (yozish bilan) %d kun bo‘lmadi — oxirgisi %s; haftalik sinov o‘tmadi",
+ "doctor.backup.17": "to‘liq sinovni ishga tushiring: mila backup verify --write; kechki taymer uni yakshanba kunlari qiladi — taymer ancha oldin qo‘yilgan bo‘lsa, install/install.sh ni qayta ishga tushiring.",
+ "doctor.backup.18": "to‘liq sinov (yozish bilan) hali bo‘lmagan"
 }

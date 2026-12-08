@@ -173,5 +173,8 @@
  "doctor.backup.12": "（有保留 — 见 mila backup status）",
  "doctor.backup.13": "没有设置夜间备份 — 既无定时器也无计划任务：再次运行 install/install.sh（会设置 mila-backup：每晚 run + verify），或在计划程序中安排 «mila backup run，然后 mila backup verify»。",
  "doctor.backup.14": "最新备份 %s 尚未演练；最近一次演练针对 %s，%s",
- "doctor.backup.15": "%d 份备份，占用 %s"
+ "doctor.backup.15": "%d 份备份，占用 %s",
+ "doctor.backup.16": "已有 %d 天没有完整演练（真实写入）— 上一次是 %s；每周演练没有进行",
+ "doctor.backup.17": "运行完整演练：mila backup verify --write；夜间定时器每周日执行 — 如果定时器是很久以前设置的，请再次运行 install/install.sh。",
+ "doctor.backup.18": "尚未进行完整演练（真实写入）"
 }

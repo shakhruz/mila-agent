@@ -492,6 +492,20 @@ def backup_timer_installed():
         return False
 
 
+FULL_MAX_DAYS = 8   # тот же порог, что в backup.py status
+
+
+def _full_rehearsal_age(out):
+    """Отметка последней удачной полной репетиции (.last-full-verify.json рядом с архивами) → (сколько суток назад, «ДД.ММ ЧЧ:ММ»);
+    отметки нет или она нечитаема → (None, None): полной репетиции ещё не было."""
+    try:
+        with open(os.path.join(out, ".last-full-verify.json"), encoding="utf-8") as f:
+            ft = time.mktime(time.strptime(json.load(f)["t"][:19], "%Y-%m-%dT%H:%M:%S"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, None
+    return (time.time() - ft) / 86400.0, time.strftime("%d.%m %H:%M", time.localtime(ft))
+
+
 def check_backup(rep):
     """Копия дома: есть ли свежий архив и репетировалось ли восстановление (отметка `backup verify` рядом с архивами).
 
@@ -537,13 +551,20 @@ def check_backup(rep):
     if verdict == "red":
         rep.add(BAD, T("doctor.backup.1"), T("doctor.backup.8") % (vwhen, (m.get("line") or "")[:90]) + size_s, T("doctor.backup.9"))
         return
+    # Полная репетиция (с записью во временный дом) — раз в неделю; проба каждую ночь зелёная, а полная может молча не состояться
+    # (машина спала в воскресенье, копия упала). Её отметку пишет backup.py; старше FULL_MAX_DAYS суток — красная строка.
+    full_days, fwhen = _full_rehearsal_age(out)
+    if full_days is not None and (full_days < 0 or full_days > FULL_MAX_DAYS):
+        rep.add(BAD, T("doctor.backup.1"), T("doctor.backup.16") % (max(0, int(full_days)), fwhen) + size_s, T("doctor.backup.17"))
+        return
     if m.get("archive") != latest:
         rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.14") % (latest, m.get("archive") or "—", vwhen) + size_s, T("doctor.backup.7") + ("" if scheduled else " " + hint))
         return
     if v_age_h > 48:
         rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.10") % (when, vwhen) + size_s, T("doctor.backup.7") + ("" if scheduled else " " + hint))
         return
-    rep.add(OK, T("doctor.backup.1"), T("doctor.backup.11") % (when, vwhen) + ("" if verdict == "green" else " " + T("doctor.backup.12")) + size_s, "" if scheduled else hint)
+    rep.add(OK, T("doctor.backup.1"), T("doctor.backup.11") % (when, vwhen) + ("" if verdict == "green" else " " + T("doctor.backup.12"))
+            + (" · " + T("doctor.backup.18") if full_days is None else "") + size_s, "" if scheduled else hint)
 
 
 def check_records(rep):
