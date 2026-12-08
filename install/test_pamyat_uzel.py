@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""«Единая память», этап 2, шаг 2 — узел на SQLite, устройства и отзыв (pamyat_uzel.Uzel). Без сети: устройства (Device из
+pamyat_zhurnal) обмениваются через узел напрямую. Данные выдуманные. Usage: python3 test_pamyat_uzel.py"""
+import atexit, os, shutil, sqlite3, stat, sys, tempfile, threading, uuid
+H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
+import pamyat_zhurnal as P
+import pamyat_uzel as U
+T = tempfile.mkdtemp(prefix="epam-uzel-"); atexit.register(shutil.rmtree, T, True)
+ok = n = 0
+def check(name, cond, x=""):
+    global ok, n
+    n += 1; ok += bool(cond); print(("✅ " if cond else "❌ ") + name + ("" if cond else "  ← " + str(x)[:500]))
+clock = [1_000_000.0]
+def now():
+    clock[0] += 60; return clock[0]
+def uzel(name="u"): return U.Uzel(os.path.join(tempfile.mkdtemp(dir=T), name + ".db"), now)
+def dev(name, vis="personal"):
+    d = os.path.join(tempfile.mkdtemp(dir=T), name); os.makedirs(os.path.join(d, "memory")); return P.Device(os.path.join(d, "j"), os.path.join(d, "memory"), name, vis, now)
+def card(text, source="owner"): return "---\nsource: %s\n---\n%s" % (source, text)
+def put(d, key, text):
+    p = os.path.join(d.mem, key); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(text)
+def raw(d, key):
+    p = os.path.join(d.mem, key); return open(p, encoding="utf-8").read() if os.path.isfile(p) else None
+def ev(device, key="a.md", text="текст", vis="personal", kind="card", **kw):
+    e = {"v": 2, "id": "e" + uuid.uuid4().hex, "ts": now(), "device": device, "vis": vis, "kind": kind, "key": key, "text": text, "source": "owner"}; e.update(kw); return e
+def rows(u): 
+    db = sqlite3.connect(u.path); db.row_factory = sqlite3.Row; r = [dict(x) for x in db.execute("SELECT * FROM events ORDER BY seq")]; db.close(); return r
+
+# ── 1. файл узла и реестр устройств ──
+os.umask(0o022)                                        # маска обычного дома: права файла задаёт сам код
+u = uzel()
+check("1. файл узла создан закрытым (0600), папка — 0700", stat.S_IMODE(os.stat(u.path).st_mode) == 0o600 and stat.S_IMODE(os.stat(os.path.dirname(u.path)).st_mode) == 0o700)
+k_mac = u.add_device("mac-ivan", "owner"); k_srv = u.add_device("server-ivan", "owner"); k_team = u.add_device("sotrudnik-x", "team")
+check("   ключ устройства — длинный случайный, у каждого свой", len(k_mac) >= 40 and len({k_mac, k_srv, k_team}) == 3)
+check("   верный ключ → роль из реестра", u.auth("mac-ivan", k_mac) == "owner" and u.auth("sotrudnik-x", k_team) == "team")
+check("   чужой ключ, пустой, не строка, неизвестное устройство → None", u.auth("mac-ivan", k_srv) is None and u.auth("mac-ivan", "") is None and u.auth("mac-ivan", None) is None and u.auth("net-takogo", k_mac) is None and u.auth(None, k_mac) is None)
+blob = open(u.path, "rb").read()
+check("   на узле ключа нет — только его sha256", k_mac.encode() not in blob and k_team.encode() not in blob and U._sha(k_mac).encode() in blob)
+spis = u.devices()
+check("   список для владельца: имена, роли, время; хешей нет", [(d["id"], d["role"]) for d in spis] == [("mac-ivan", "owner"), ("server-ivan", "owner"), ("sotrudnik-x", "team")] and all("key_sha" not in d and d["revoked_at"] is None for d in spis) and spis[0]["seen_at"] is not None)
+for plohoe, rol in (("a b", "owner"), ("../x", "owner"), ("", "owner"), ("ok-imya", "admin"), ("ok-imya", ""), (None, "owner")):
+    try: u.add_device(plohoe, rol); otkaz = False
+    except ValueError: otkaz = True
+    check("   негодное имя или роль (%r, %r) — отказ" % (plohoe, rol), otkaz)
+try: u.add_device("mac-ivan", "team"); otkaz = False
+except ValueError: otkaz = True
+check("   занятое имя — отказ, роль прежняя", otkaz and u.auth("mac-ivan", k_mac) == "owner")
+os.symlink(u.path, os.path.join(T, "ssylka.db"))
+try: U.Uzel(os.path.join(T, "ssylka.db")); otkaz = False
+except OSError: otkaz = True
+check("   путь узла — ссылка: не открываем", otkaz)
+u2 = U.Uzel(u.path, now)
+check("   узел открывается заново: устройства и ключи на месте", u2.auth("mac-ivan", k_mac) == "owner" and len(u2.devices()) == 3)
+
+# ── 2. приём событий ──
+e1 = ev("mac-ivan"); a = u.accept("mac-ivan", [e1])
+check("2. событие принято: seq 1, поля сохранены", len(a) == 1 and a[0]["seq"] == 1 and all(a[0][k] == e1[k] for k in e1), a)
+a2 = u.accept("mac-ivan", [e1])
+check("   повтор того же события — тот же seq, второго нет", a2 == a and len(rows(u)) == 1)
+bez = ev("mac-ivan"); del bez["source"]; v1 = ev("mac-ivan", v=1); loc = ev("mac-ivan", vis="local-only"); chuzhoe = ev("server-ivan")
+check("   без источника, v1, local-only, от чужого имени — не приняты", u.accept("mac-ivan", [bez, v1, loc, chuzhoe]) == [] and len(rows(u)) == 1)
+check("   неизвестное устройство — ничего не принято", u.accept("net-takogo", [ev("net-takogo")]) == [] and len(rows(u)) == 1)
+check("   не список — пусто, без падения", u.accept("mac-ivan", None) == [] and u.accept("mac-ivan", "строка") == [])
+e2, e3 = ev("mac-ivan", "b.md"), ev("mac-ivan", "c.md")
+a = u.accept("mac-ivan", [e2, bez, e3])
+check("   в пачке негодное пропущено, годные приняты по порядку с номерами подряд", [x["id"] for x in a] == [e2["id"], e3["id"]] and [x["seq"] for x in a] == [2, 3])
+podlog = dict(ev("server-ivan"), id=e1["id"])
+check("   чужой id от другого устройства: ни второго события, ни чужого текста в ответ", u.accept("server-ivan", [podlog]) == [] and len(rows(u)) == 3)
+mnogo = [ev("server-ivan", "m/%d.md" % i) for i in range(U.MAX_PUSH + 5)]
+check("   за один приём — не больше предела", len(u.accept("server-ivan", mnogo)) == U.MAX_PUSH)
+
+# ── 3. выдача по роли ──
+u = uzel(); u.add_device("mac-ivan", "owner"); u.add_device("server-ivan", "owner"); u.add_device("sotrudnik-x", "team")
+p1, t1, p2 = ev("mac-ivan", "lichnoe.md", "личное"), ev("mac-ivan", "obshchee.md", "общее", vis="team"), ev("mac-ivan", "lichnoe2.md", "личное 2")
+u.accept("mac-ivan", [p1, t1, p2])
+got, cur = u.pull("server-ivan", 0)
+check("3. устройство владельца получает personal и team; курсор — последний номер", [e["key"] for e in got] == ["lichnoe.md", "obshchee.md", "lichnoe2.md"] and cur == 3)
+got, cur = u.pull("sotrudnik-x", 0)
+check("   сотрудник команды получает только team; курсор всё равно последний", [e["key"] for e in got] == ["obshchee.md"] and cur == 3 and all("личное" not in e["text"] for e in got))
+got, cur = u.pull("sotrudnik-x", 0, "owner")
+check("   роль из слов устройства не читается: «owner» в аргументе не даёт личного", [e["key"] for e in got] == ["obshchee.md"])
+check("   после курсора — только новое; курсор не уходит назад", u.pull("server-ivan", 2) == ([dict(p2, seq=3)], 3) and u.pull("server-ivan", 3) == ([], 3) and u.pull("server-ivan", 99) == ([], 99))
+check("   негодный курсор — как ноль; неизвестное устройство — пусто", len(u.pull("server-ivan", "абв")[0]) == 3 and len(u.pull("server-ivan", -5)[0]) == 3 and u.pull("net-takogo", 0) == ([], 0))
+lichnoe_ot_team = ev("sotrudnik-x", "podlozhil.md", "подложил", vis="personal"); komandnoe = ev("sotrudnik-x", "zametka.md", "заметка", vis="team")
+a = u.accept("sotrudnik-x", [lichnoe_ot_team, komandnoe])
+check("   сотрудник команды personal прислать не может, team — может", [e["key"] for e in a] == ["zametka.md"] and "podlozhil.md" not in [r["key"] for r in rows(u)])
+old = U.MAX_PULL; U.MAX_PULL = 2
+got, cur = u.pull("server-ivan", 0); got2, cur2 = u.pull("server-ivan", cur)
+U.MAX_PULL = old
+check("   больше предела выдачи: отдано по пределу, курсор — по отданному, остальное следующим кругом", [e["seq"] for e in got] == [1, 2] and cur == 2 and [e["seq"] for e in got2] == [3, 4] and cur2 == 4, (cur, cur2))
+
+# ── 4. «забыть» ──
+u = uzel(); u.add_device("mac-ivan", "owner"); u.add_device("sotrudnik-x", "team")
+c1 = ev("mac-ivan", "tajna.md", "тайна личная"); c2 = ev("mac-ivan", "obshchee.md", "общее v1", vis="team"); c3 = ev("mac-ivan", "obshchee.md", "личная приписка к общему")
+u.accept("mac-ivan", [c1, c2, c3])
+u.accept("sotrudnik-x", [ev("sotrudnik-x", "tajna.md", "", vis="team", kind="forget")])
+r = {x["id"]: x["text"] for x in rows(u)}
+check("4. «забыть» от сотрудника команды личный текст владельца не стирает", r[c1["id"]] == "тайна личная")
+u.accept("sotrudnik-x", [ev("sotrudnik-x", "obshchee.md", "", vis="team", kind="forget")])
+r = {x["id"]: x["text"] for x in rows(u)}
+check("   «забыть» от сотрудника стирает командный текст карточки, личный той же карточки цел", r[c2["id"]] == "" and r[c3["id"]] == "личная приписка к общему", r)
+f = ev("mac-ivan", "tajna.md", "", kind="forget"); c4 = ev("mac-ivan", "tajna.md", "новая после забвения")
+u.accept("mac-ivan", [f]); u.accept("mac-ivan", [c4])
+r = {x["id"]: x["text"] for x in rows(u)}
+check("   «забыть» от владельца стирает прежние тексты карточки на узле; написанное после — живёт", r[c1["id"]] == "" and r[c4["id"]] == "новая после забвения")
+check("   стирание с затиранием включено на каждом соединении узла", u._db().execute("PRAGMA secure_delete").fetchone()[0] == 1)
+check("   в самом файле узла стёртого текста не остаётся, живой текст на месте", "тайна личная".encode() not in open(u.path, "rb").read() and "общее v1".encode() not in open(u.path, "rb").read() and "новая после забвения".encode() in open(u.path, "rb").read())
+
+# ── 5. отзыв ──
+u = uzel(); km = u.add_device("mac-ivan", "owner"); ks = u.add_device("server-ivan", "owner")
+u.accept("mac-ivan", [ev("mac-ivan", "do.md", "до отзыва")])
+check("5. отзыв живого устройства — да; повторный и неизвестного — нет", u.revoke("mac-ivan") is True and u.revoke("mac-ivan") is False and u.revoke("net-takogo") is False)
+check("   отозванное: ключ больше не годится", u.auth("mac-ivan", km) is None and u.auth("server-ivan", ks) == "owner")
+check("   отозванное не сдаёт и не получает", u.accept("mac-ivan", [ev("mac-ivan", "posle.md")]) == [] and u.pull("mac-ivan", 0) == ([], 0) and len(rows(u)) == 1)
+check("   сданное до отзыва остаётся у остальных", [e["key"] for e in u.pull("server-ivan", 0)[0]] == ["do.md"])
+d = {x["id"]: x for x in u.devices()}
+check("   в списке владельца видно, что отозвано и когда", d["mac-ivan"]["revoked_at"] is not None and d["server-ivan"]["revoked_at"] is None)
+try: u.add_device("mac-ivan", "owner"); ozhil = True
+except ValueError: ozhil = False
+check("   отозванное имя заново не заводится", not ozhil and u.auth("mac-ivan", km) is None)
+
+# ── 6. настоящие устройства через узел (те же сценарии, что с узлом-папкой) ──
+u = uzel(); u.add_device("mac", "owner"); u.add_device("server", "owner"); u.add_device("sotr", "team")
+mac, srv, sotr = dev("mac"), dev("server"), dev("sotr", "team")
+mac.set_vis("komanda.md", "team")                      # видимость поднимают ДО текста: прежние версии задним числом не уезжают
+put(mac, "klient.md", card("Клиент X просил счёт до пятницы")); put(mac, "komanda.md", card("Правило команды: отчёт по пятницам"))
+mac.scan(); put(mac, "dnevnik.md", card("только здесь")); mac.scan(); mac.set_vis("dnevnik.md", "local-only")
+r1 = mac.sync(u); r2 = srv.sync(u); r3 = sotr.sync(u)
+check("6. карточка доходит с устройства на устройство через узел", "Клиент X просил счёт" in (raw(srv, "klient.md") or "") and "отчёт по пятницам" in (raw(srv, "komanda.md") or ""), (r1, r2))
+check("   local-only не уходит на узел", all(x["key"] != "dnevnik.md" for x in rows(u)) and raw(srv, "dnevnik.md") is None)
+check("   сотрудник команды видит командное и не видит личного", "отчёт по пятницам" in (raw(sotr, "komanda.md") or "") and raw(sotr, "klient.md") is None)
+put(srv, "klient.md", card("Клиент X просил счёт до четверга", "owner")); srv.sync(u); mac.sync(u)
+check("   правка на втором устройстве доходит до первого; на узле обе версии, старая не удалена", "до четверга" in raw(mac, "klient.md") and sum(1 for x in rows(u) if x["key"] == "klient.md") == 2)
+mac.forget("klient.md"); mac.sync(u); srv.sync(u)
+check("   «забыть» исполняется везде: файла нет на втором устройстве, на узле тексты пусты", raw(srv, "klient.md") is None and all(x["text"] == "" for x in rows(u) if x["key"] == "klient.md"))
+u.revoke("server"); put(mac, "novoe.md", card("после отзыва сервера")); mac.sync(u); r = srv.sync(u)
+check("   отозванное устройство нового не получает и своё не сдаёт", raw(srv, "novoe.md") is None and r["sent"] == 0 and r["received"] == 0, r)
+h = P.Hub(os.path.join(T, "papka")); m2, s2 = dev("mac"), dev("server")
+put(m2, "a.md", card("одно и то же")); m2.sync(h); s2.sync(h)
+uu = uzel(); uu.add_device("mac", "owner"); uu.add_device("server", "owner"); m3, s3 = dev("mac"), dev("server")
+put(m3, "a.md", card("одно и то же")); m3.sync(uu); s3.sync(uu)
+check("   узел-папка этапа 1 и узел SQLite дают устройствам один и тот же файл", raw(s2, "a.md") == raw(s3, "a.md") and raw(s3, "a.md") is not None)
+
+# ── 7. два приёма одновременно: номера не повторяются и не теряются ──
+u = uzel(); u.add_device("mac-ivan", "owner"); u.add_device("server-ivan", "owner")
+def lej(d): [u.accept(d, [ev(d, "%s/%d.md" % (d, i))]) for i in range(40)]
+th = [threading.Thread(target=lej, args=(d,)) for d in ("mac-ivan", "server-ivan")]; [t.start() for t in th]; [t.join() for t in th]
+seqs = [x["seq"] for x in rows(u)]
+check("7. два устройства сдают одновременно: 80 событий, номера 1..80 без повторов", seqs == list(range(1, 81)), (len(seqs), seqs[:5]))
+
+print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)
