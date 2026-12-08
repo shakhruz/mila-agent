@@ -106,6 +106,17 @@ check("   «забыть» от владельца стирает прежние
 check("   стирание с затиранием включено на каждом соединении узла", u._db().execute("PRAGMA secure_delete").fetchone()[0] == 1)
 check("   в самом файле узла стёртого текста не остаётся, живой текст на месте", "тайна личная".encode() not in open(u.path, "rb").read() and "общее v1".encode() not in open(u.path, "rb").read() and "новая после забвения".encode() in open(u.path, "rb").read())
 
+# «забыть» доходит до всех, кто карточку видел: карточка была командной, стала личной, потом забыта
+u = uzel(); u.add_device("mac-ivan", "owner"); u.add_device("sotrudnik-x", "team")
+k1 = ev("mac-ivan", "plan.md", "план для команды", vis="team"); u.accept("mac-ivan", [k1]); _, cur_t = u.pull("sotrudnik-x", 0)
+k2 = ev("mac-ivan", "plan.md", "план, теперь личный"); lich = ev("mac-ivan", "tolko-moe.md", "только моё"); u.accept("mac-ivan", [k2, lich])
+check("   карточка стала личной: новую версию команда не получает", u.pull("sotrudnik-x", cur_t)[0] == [])
+fz = ev("mac-ivan", "plan.md", "", kind="forget"); fl = ev("mac-ivan", "tolko-moe.md", "", kind="forget"); u.accept("mac-ivan", [fz, fl])
+got, _ = u.pull("sotrudnik-x", cur_t)
+check("   «забыть» (personal) по карточке, что была командной, — команде отдан; текста и чужого в нём нет", [(e["id"], e["kind"], e["text"]) for e in got] == [(fz["id"], "forget", "")], got)
+check("   «забыть» по карточке, которая командной не была, команде не отдаётся (ключ личной карточки не раскрыт)", all(e["key"] != "tolko-moe.md" for e in u.pull("sotrudnik-x", 0)[0]))
+check("   личные версии той же карточки команда по-прежнему не получает", all(e["text"] != "план, теперь личный" for e in u.pull("sotrudnik-x", 0)[0]))
+
 # ── 5. отзыв ──
 u = uzel(); km = u.add_device("mac-ivan", "owner"); ks = u.add_device("server-ivan", "owner")
 u.accept("mac-ivan", [ev("mac-ivan", "do.md", "до отзыва")])
@@ -133,6 +144,11 @@ put(srv, "klient.md", card("Клиент X просил счёт до четве
 check("   правка на втором устройстве доходит до первого; на узле обе версии, старая не удалена", "до четверга" in raw(mac, "klient.md") and sum(1 for x in rows(u) if x["key"] == "klient.md") == 2)
 mac.forget("klient.md"); mac.sync(u); srv.sync(u)
 check("   «забыть» исполняется везде: файла нет на втором устройстве, на узле тексты пусты", raw(srv, "klient.md") is None and all(x["text"] == "" for x in rows(u) if x["key"] == "klient.md"))
+mac.set_vis("obshchij.md", "team"); put(mac, "obshchij.md", card("общий план команды")); mac.sync(u); sotr.sync(u)
+byl = raw(sotr, "obshchij.md")
+mac.set_vis("obshchij.md", "personal"); put(mac, "obshchij.md", card("план, теперь только мой")); mac.sync(u); sotr.sync(u)
+fe = mac.forget("obshchij.md"); mac.sync(u); sotr.sync(u)
+check("   была командной → стала личной → забыта: «забыть» ушёл personal, а у сотрудника файл всё равно стёрт", byl is not None and "общий план" in byl and fe["vis"] == "personal" and raw(sotr, "obshchij.md") is None, (fe["vis"], raw(sotr, "obshchij.md")))
 u.revoke("server"); put(mac, "novoe.md", card("после отзыва сервера")); mac.sync(u); r = srv.sync(u)
 check("   отозванное устройство нового не получает и своё не сдаёт", raw(srv, "novoe.md") is None and r["sent"] == 0 and r["received"] == 0, r)
 h = P.Hub(os.path.join(T, "papka")); m2, s2 = dev("mac"), dev("server")
