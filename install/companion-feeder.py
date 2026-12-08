@@ -13,7 +13,7 @@ install/telegram-inbox-feed.py, с тем же экранированием пр
 Курсор — свой (inbound/feeder-cursor), чтобы после рестарта ничего не потерять и
 ничего не повторить. Секретов не печатает.
 """
-import json, os, re, stat, sys, time
+import errno, hashlib, json, os, re, select, stat, sys, time
 
 # Пути — через окружение. COMPANION_STATE — каталог состояния сессии (труба, журнал кормильца).
 COMPANION_STATE = os.environ.get("COMPANION_STATE", os.path.expanduser("~/.mila-companion/state"))
@@ -52,10 +52,36 @@ INJECTION_MARKS = ("</channel", "<channel", "system-reminder", "</antml", "‹",
 # входящие НЕ подаём — в режиме `claude -p` ход с 429 съедает сообщение безвозвратно.
 # Курсор стоит, после сброса или перезапуска сессии (смена подписки) всё уходит по порядку.
 sys.path.insert(0, os.environ.get("COMPANION_INSTALL_DIR", os.path.dirname(os.path.abspath(__file__))))
-try:
-    import limit_watch as _lw
-except Exception:
-    _lw = None
+
+
+def load_limit_watch(dirs=None):
+    """Датчик лимита берётся не «первым попавшимся», а тем, что умеет отпускать после смены входа.
+    В образе дома лежит датчик на момент сборки, а обновления кладут свежий в ~/.claude/hooks: кормилец из образа
+    раньше брал старый рядом с собой и после пересадки на другую подписку держал входящие до сброса.
+    Порядок: ~/.claude/hooks, COMPANION_INSTALL_DIR, папка кормильца. Первый, у кого есть hold и creds_mtime;
+    нет такого — первый, что вообще загрузился. → (модуль или None, откуда)."""
+    import importlib.util
+    if dirs is None:
+        dirs = [os.path.join(os.path.expanduser("~"), ".claude", "hooks"), os.environ.get("COMPANION_INSTALL_DIR") or "",
+                os.path.dirname(os.path.abspath(__file__))]
+    first = (None, "")
+    for d in dict.fromkeys(x for x in dirs if x):
+        path = os.path.join(d, "limit_watch.py")
+        if not os.path.isfile(path):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location("limit_watch", path)
+            mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        except Exception:
+            continue
+        if hasattr(mod, "hold") and hasattr(mod, "creds_mtime"):
+            return mod, path
+        if first[0] is None:
+            first = (mod, path)
+    return first
+
+
+_lw, LW_FROM = load_limit_watch()
 CLAUDE_DIR = os.path.expanduser("~/.claude")
 SESSION_PID = os.environ.get("COMPANION_SESSION_PID", os.path.join(COMPANION_STATE, "session.pid"))
 
@@ -104,6 +130,9 @@ def envelope(p, m):
     return _envelope(p, m)
 
 
+FEED_WAIT_S = int(os.environ.get("FEEDER_FEED_WAIT_S", "10"))
+
+
 def feed(text):
     """Пишем ТОЛЬКО в живую трубу сессии.
     🔴 Проба 03.09: пока хозяин не вошёл в подписку, сессии нет и трубы нет —
@@ -117,8 +146,29 @@ def feed(text):
     if not is_fifo:
         raise OSError("session.in не труба — сессия ещё не поднялась")
     msg = {"type": "user", "message": {"role": "user", "content": text}}
-    with open(FIFO, "w", encoding="utf-8") as f:
-        f.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    data = (json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8")
+    # Труба открывается БЕЗ ожидания. Обычное open(FIFO, "w") ждёт читателя вечно: сессия ушла на перезапуск — кормилец
+    # повисает на старой трубе, и входящие стоят до перезапуска всего дома. Нет читателя — ошибка: курсор на месте, повтор.
+    try:
+        fd = os.open(FIFO, os.O_WRONLY | os.O_NONBLOCK)
+    except OSError as e:
+        if e.errno == errno.ENXIO:
+            raise OSError("трубу сессии никто не читает — сессия перезапускается или ещё не поднялась")
+        raise
+    try:
+        if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+            raise OSError("session.in не труба — сессия ещё не поднялась")
+        off, t0 = 0, time.time()
+        while off < len(data):
+            try:
+                off += os.write(fd, data[off:])
+            except BlockingIOError:
+                # труба полна: до первого байта ждём недолго и сдаёмся целиком; после него — дольше, оборванная строка хуже
+                if time.time() - t0 > (FEED_WAIT_S if off == 0 else FEED_WAIT_S * 6):
+                    raise OSError("труба сессии полна %d с — сессия не читает" % int(time.time() - t0))
+                select.select([], [fd], [], 0.5)
+    finally:
+        os.close(fd)
 
 
 # (D-NNNN): «fed» ещё не значит «сессия получила». Дважды за 23.09 сообщение
@@ -674,8 +724,24 @@ def limit_detect():
         return None
 
 
+def account_id():
+    """Отпечаток учётки Claude, под которой сейчас вход (oauthAccount в .claude.json), или "" — если её не узнать.
+    Только отпечаток: ни почта, ни id наружу и в состояние не попадают."""
+    for p in dict.fromkeys([os.path.join(os.path.expanduser("~"), ".claude.json"), os.path.join(CLAUDE_DIR, ".claude.json")]):
+        try:
+            a = (json.load(open(p, encoding="utf-8")) or {}).get("oauthAccount") or {}
+        except Exception:
+            continue
+        key = a.get("accountUuid") or a.get("emailAddress") if isinstance(a, dict) else None
+        if key:
+            return hashlib.sha256(str(key).encode("utf-8")).hexdigest()[:16]
+    return ""
+
+
 def limit_step(cursor, now=None):
-    """Один шаг сторожа лимита. → (cursor, держать_ли). Держит по limit_hold(); сверху — откат, проба, «пропущено»."""
+    """Один шаг сторожа лимита. → (cursor, держать_ли). Держит по limit_hold(); сверху — откат, проба, «пропущено».
+    Удержание снимается раньше срока, если лимит уже не про эту сессию: сменилась учётка (пересадка на другую подписку)
+    или у сессии новый pid. Новый 429 после снятия — снова держим."""
     now = now or time.time()
     held, until, why = limit_hold()
     st = _load_limit()
@@ -687,6 +753,18 @@ def limit_step(cursor, now=None):
         det = limit_detect() or {}
         hit = det.get("hit") or {}
         inc = str(hit.get("incident") or "limit")
+        if st.get("released") == inc and (hit.get("at") or 0) <= st.get("released_at", 0):
+            held = False                                    # этот лимит уже отпущен (учётка/pid), нового 429 после этого не было
+        elif st.get("incident") == inc:
+            acct = account_id()
+            reason = ("учётка сменилась" if st.get("acct") and acct and acct != st["acct"] else
+                      "сессия перезапущена, новый pid" if pid and st.get("pid") and pid != st["pid"] else "")
+            if reason:
+                log("limit: %s — отпускаю входящие раньше срока (%s)" % (reason, why))
+                st["released"], st["released_at"] = inc, now
+                _save_limit(st)
+                held = False
+    if held:
         if st.get("incident") != inc:   # новый простой лимита
             since = hit.get("first_at") or now
             new = rewind_to(cursor, since, det.get("last_ok"))
@@ -698,10 +776,13 @@ def limit_step(cursor, now=None):
                 except Exception:
                     pass
                 _pending.clear(); _save_pending()
-            st = {"incident": inc, "since": since, "probe_at": now, "pid": pid, "why": why}
+            st = {"incident": inc, "since": since, "probe_at": now, "pid": pid, "why": why, "acct": account_id()}
             _save_limit(st)
-        elif now - st.get("probe_at", 0) >= PROBE_S or (pid and pid != st.get("pid")):
-            st["pid"] = pid
+        elif now - st.get("probe_at", 0) >= PROBE_S:
+            if not st.get("pid"):
+                st["pid"] = pid
+            if not st.get("acct"):
+                st["acct"] = account_id()
             try:
                 feed(LIMIT_PROBE_TEXT); st["probe_at"] = now; _save_limit(st); log("limit: проба снятия лимита подана")
             except Exception as ex:
@@ -720,8 +801,65 @@ def limit_step(cursor, now=None):
             except Exception as ex:
                 log_once("limit-pre", "limit: строка «пропущено» не подана (%s) — повторю" % type(ex).__name__)
                 return cursor, True
-        _save_limit({})
+        # простой закрыт; отметка «отпущен» остаётся, пока hold() ещё называет тот же лимит
+        _save_limit({k: st[k] for k in ("released", "released_at") if k in st})
     return cursor, False
+
+
+# ── Входящие стоят при живой сессии: сигнал, а не тишина ─────────────────────────────────────────────────────────
+# Что бы ни держало (лимит, вход, сессия не читает трубу) — если есть неподанные входящие дольше STALL_S, а процесс
+# сессии жив, это не «ждём» — это поломка. Одна строка администратору (вне флота — хозяину), повтор не чаще STALL_S.
+STALL_S = int(os.environ.get("FEEDER_STALL_S", "1800"))
+_stall = {"since": None, "cursor": None, "alerted": 0}
+
+
+def session_alive():
+    pid = session_pid()
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True         # процесс есть, но не наш (другой пользователь) — жив
+
+
+def stall_step(cursor, size, now=None, why=""):
+    """Зовётся каждый круг. Курсор двинулся или подавать нечего — счётчик сброшен. → True, если сигнал ушёл в этот раз."""
+    now = now or time.time()
+    if size <= cursor:
+        _stall.update(since=None, cursor=None); return False
+    if _stall["cursor"] != cursor or _stall["since"] is None:
+        _stall.update(since=now, cursor=cursor); return False
+    if now - _stall["since"] < STALL_S or now - _stall["alerted"] < STALL_S or not session_alive():
+        return False
+    _stall["alerted"] = now
+    mins = int((now - _stall["since"]) // 60)
+    try:
+        waiting = channel_events_after(cursor)
+    except Exception:
+        waiting = 0
+    text = ("🔴 Входящие стоят %d мин при живой сессии: ждут %d, курсор %d из %d.%s Сессия жива, а кормилец не подаёт — "
+            "посмотрите feeder.log; обычно помогает перезапуск дома." % (mins, waiting, cursor, size, (" Причина: %s." % why) if why else ""))
+    log("stall: " + text)
+    if not in_fleet():
+        tok, chat = bot_token(), owner_chat()
+        try:
+            return bool(tok and chat and _lw and _lw.send_telegram(tok, chat, [("text", text)]))
+        except Exception:
+            return False
+    try:
+        if not os.path.isdir(os.path.dirname(SENIOR_INBOX)):
+            return False
+        rec = {"id": "%s-stall-%d" % (time.strftime("%Y-%m-%dT%H:%M"), cursor), "ts": time.strftime("%Y-%m-%dT%H:%M%z"),
+               "kind": "alert", "status": "open", "agent": os.environ.get("MILA_AGENT", ""), "text": text}
+        with open(SENIOR_INBOX, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        return True
+    except OSError:
+        return False
 
 
 def main():
@@ -729,7 +867,8 @@ def main():
         cursor = int(open(CUR).read().strip() or 0)
     except Exception:
         cursor = 0
-    log("feeder start, cursor=%d, pending=%d" % (cursor, len(_pending)))
+    log("feeder start, cursor=%d, pending=%d, limit_watch=%s%s" % (cursor, len(_pending), LW_FROM or "нет",
+        "" if (_lw is None or hasattr(_lw, "creds_mtime")) else " (старый: после смены входа сам не отпустит)"))
     while True:
         try:
             size = os.path.getsize(events_path())
@@ -738,6 +877,7 @@ def main():
         if size < cursor:          # журнал ротирован/усечён — начинаем сначала
             cursor = 0
         if size == cursor:
+            stall_step(cursor, size)
             if _pending:
                 check_delivery()
             time.sleep(1); continue
@@ -749,14 +889,17 @@ def main():
             time.sleep(0.5); continue
         cursor, lheld = login_step(cursor)   # потерян вход — держу, назад курсор, проба, «пропущено»
         if lheld:
+            stall_step(cursor, size, why="вход потерян")
             time.sleep(5)
             continue
         if size < cursor:
             continue
         cursor, held = limit_step(cursor)   # держу, откат, проба раз в PROBE_S, «пропущено»
         if held:
+            stall_step(cursor, size, why="лимит подписки")
             time.sleep(5)
             continue
+        stall_step(cursor, size, why="сессия не принимает")
         if _pending:
             check_delivery()
         complete = chunk[:nl + 1]
