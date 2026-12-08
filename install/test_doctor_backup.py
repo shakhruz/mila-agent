@@ -58,6 +58,27 @@ try:
         t = time.localtime(time.time() - age_days * 86400)
         open(FM, "w").write(raw if raw is not None else json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%S", t) + "+05:00", "verdict": "green", "archive": "mila-ivan-20261206-031500.tar.gz"}))
     r = row(); check("полной репетиции ещё не было — строка зелёная, с пометкой «no full rehearsal … yet»", r["level"] == "ok" and "would restore" in r["detail"] and "no full rehearsal (with a real write) yet" in r["detail"], r)
+    # no full rehearsal yet: the nightly job decides — set up with --write-on → wait for Sunday (green); an old job without it → yellow
+    UNIT = os.path.join(HOME, ".config", "systemd", "user", "mila-backup.service"); PLIST = os.path.join(HOME, "Library", "LaunchAgents", "com.milagpt.backup.plist")
+    def unit(cmd, path=UNIT, wrap="[Service]\nType=oneshot\nExecStart=/bin/sh -c '%s'\n"):
+        os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "w").write(wrap % cmd)
+    OLD = "/usr/bin/python3 /home/ivan/.claude/hooks/backup.py run && /usr/bin/python3 /home/ivan/.claude/hooks/backup.py verify"
+    unit(OLD + " --write-on 7"); r = row(MILA_PLATFORM="linux")
+    check("полной ещё не было, ночная задача с --write-on 7 — зелёная с пометкой «yet»", r["level"] == "ok" and "yet" in r["detail"], r)
+    unit(OLD); r = row(MILA_PLATFORM="linux")
+    check("полной ещё не было, ночная задача старая (без --write-on) — жёлтая «not set up», что сделать: install.sh", r["level"] == "warn" and "full rehearsal (with a real write) is not set up" in r["detail"] and "install/install.sh" in r["fix"] and "would restore" not in r["detail"], r)
+    r = row(MILA_PLATFORM="linux", MILA_LANG="ru"); check("по-русски — «полная репетиция (с записью) не настроена»", r["level"] == "warn" and "полная репетиция (с записью) не настроена" in r["detail"], r)
+    unit(OLD.replace("backup.py run", "backup.py run --to /mnt/x --write-on 7")); r = row(MILA_PLATFORM="linux")
+    check("--write-on не у verify, а у чужой части команды — не считается: жёлтая", r["level"] == "warn", r)
+    unit(OLD + " --write"); r = row(MILA_PLATFORM="linux"); check("задача с verify --write (каждую ночь) — тоже настроена: зелёная", r["level"] == "ok", r)
+    unit(OLD + " --write-on 9"); r = row(MILA_PLATFORM="linux"); check("--write-on с днём вне 1–7 — не настроена: жёлтая", r["level"] == "warn", r)
+    unit(OLD); r = row(MILA_PLATFORM="darwin"); check("как на macOS служба systemd не читается: plist нет — сказать нечего, зелёная с пометкой", r["level"] == "ok" and "yet" in r["detail"], r)
+    PL = "<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>%s</string></array></dict></plist>"
+    unit(OLD.replace("&&", "&amp;&amp;"), PLIST, PL); r = row(MILA_PLATFORM="darwin"); check("как на macOS: старый plist — жёлтая", r["level"] == "warn" and "not set up" in r["detail"], r)
+    unit(OLD.replace("&&", "&amp;&amp;") + " --write-on 7", PLIST, PL); r = row(MILA_PLATFORM="darwin"); check("как на macOS: plist с --write-on 7 — зелёная с пометкой", r["level"] == "ok" and "yet" in r["detail"], r)
+    unit(OLD); full(1); r = row(MILA_PLATFORM="linux"); check("полная была недавно — зелёная и при старой задаче (отметка важнее файла задачи)", r["level"] == "ok" and "not set up" not in r["detail"], r)
+    full(30); r = row(MILA_PLATFORM="linux"); check("полной не было 30 суток — красная и при старой задаче", r["level"] == "bad" and "for 30 days" in r["detail"], r)
+    os.remove(FM); os.remove(UNIT); os.remove(PLIST); r = row(MILA_PLATFORM="linux"); check("файла ночной задачи нет — как раньше: зелёная с пометкой", r["level"] == "ok" and "yet" in r["detail"], r)
     full(7.9); r = row(); check("полная репетиция 7,9 суток назад — зелёная, пометки нет", r["level"] == "ok" and "full rehearsal" not in r["detail"], r)
     full(8.1); r = row(); check("полная репетиция 8,1 суток назад — bad «no full rehearsal … for 8 days», что делать: verify --write", r["level"] == "bad" and "no full rehearsal (with a real write) for 8 days" in r["detail"] and "mila backup verify --write" in r["fix"], r)
     full(30); r = row(); check("30 суток — bad с числом суток и датой последней", r["level"] == "bad" and "for 30 days" in r["detail"] and time.strftime("%d.%m", time.localtime(time.time() - 30 * 86400)) in r["detail"], r)

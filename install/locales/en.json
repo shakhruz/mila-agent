@@ -169,5 +169,7 @@
  "doctor.backup.15": "%d copies, taking %s",
  "doctor.backup.16": "no full rehearsal (with a real write) for %d days — the last one was %s; the weekly one did not happen",
  "doctor.backup.17": "run a full rehearsal: mila backup verify --write; the nightly timer does it on Sundays — if it was set long ago, run install/install.sh again.",
- "doctor.backup.18": "no full rehearsal (with a real write) yet"
+ "doctor.backup.18": "no full rehearsal (with a real write) yet",
+ "doctor.backup.19": "copy %s, rehearsal %s — but the full rehearsal (with a real write) is not set up: the nightly job was installed before it existed",
+ "doctor.backup.20": "run install/install.sh again — it updates the nightly job (a full rehearsal on Sundays); to check now: mila backup verify --write."
 }

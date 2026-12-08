@@ -169,5 +169,7 @@
  "doctor.backup.15": "nusxalar %d, hajmi %s",
  "doctor.backup.16": "to‘liq sinov (yozish bilan) %d kun bo‘lmadi — oxirgisi %s; haftalik sinov o‘tmadi",
  "doctor.backup.17": "to‘liq sinovni ishga tushiring: mila backup verify --write; kechki taymer uni yakshanba kunlari qiladi — taymer ancha oldin qo‘yilgan bo‘lsa, install/install.sh ni qayta ishga tushiring.",
- "doctor.backup.18": "to‘liq sinov (yozish bilan) hali bo‘lmagan"
+ "doctor.backup.18": "to‘liq sinov (yozish bilan) hali bo‘lmagan",
+ "doctor.backup.19": "nusxa %s, sinov %s — lekin to‘liq sinov (yozish bilan) sozlanmagan: kechki vazifa u paydo bo‘lishidan oldin o‘rnatilgan",
+ "doctor.backup.20": "install/install.sh ni qayta ishga tushiring — u kechki vazifani yangilaydi (to‘liq sinov yakshanba kunlari); hozir tekshirish: mila backup verify --write."
 }

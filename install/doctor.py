@@ -495,6 +495,21 @@ def backup_timer_installed():
 FULL_MAX_DAYS = 8   # тот же порог, что в backup.py status
 
 
+def backup_timer_full():
+    """Настроена ли в ночной задаче полная репетиция: читаем тот же файл, что пишет install.sh (служба systemd или plist launchd).
+    True — в команде есть verify с --write-on или --write; False — файл есть, а полной репетиции в нём нет (таймер поставлен
+    до её появления); None — файла нет или он не читается: сказать нечего."""
+    home = os.path.expanduser("~")
+    p = (os.path.join(home, "Library", "LaunchAgents", BACKUP_LABEL + ".plist") if _platform() == "darwin"
+         else os.path.join(home, ".config", "systemd", "user", "mila-backup.service"))
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            text = f.read(65536)
+    except OSError:
+        return None
+    return bool(re.search(r"backup\.py\s+verify\b[^\n<']*--write(?:-on\s+[1-7]\b|(?![-\w]))", text))
+
+
 def _full_rehearsal_age(out):
     """Отметка последней удачной полной репетиции (.last-full-verify.json рядом с архивами) → (сколько суток назад, «ДД.ММ ЧЧ:ММ»);
     отметки нет или она нечитаема → (None, None): полной репетиции ещё не было."""
@@ -562,6 +577,11 @@ def check_backup(rep):
         return
     if v_age_h > 48:
         rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.10") % (when, vwhen) + size_s, T("doctor.backup.7") + ("" if scheduled else " " + hint))
+        return
+    # Полной репетиции ещё не было. Таймер её делает — подождём воскресенья (зелёная с пометкой). Таймер стоит, но поставлен
+    # до её появления (в команде нет --write-on) — она не случится никогда: жёлтая, с тем, что сделать.
+    if full_days is None and backup_timer_full() is False:
+        rep.add(WARN, T("doctor.backup.1"), T("doctor.backup.19") % (when, vwhen) + size_s, T("doctor.backup.20"))
         return
     rep.add(OK, T("doctor.backup.1"), T("doctor.backup.11") % (when, vwhen) + ("" if verdict == "green" else " " + T("doctor.backup.12"))
             + (" · " + T("doctor.backup.18") if full_days is None else "") + size_s, "" if scheduled else hint)
