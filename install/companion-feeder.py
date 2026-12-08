@@ -740,8 +740,9 @@ def account_id():
 
 def limit_step(cursor, now=None):
     """Один шаг сторожа лимита. → (cursor, держать_ли). Держит по limit_hold(); сверху — откат, проба, «пропущено».
-    Удержание снимается раньше срока, если лимит уже не про эту сессию: сменилась учётка (пересадка на другую подписку)
-    или у сессии новый pid. Новый 429 после снятия — снова держим."""
+    Удержание снимается раньше срока, если лимит уже не про эту сессию: сменилась учётка (пересадка на другую подписку).
+    Новый pid при той же учётке — не повод отпускать (сессию могли перезапустить под тем же лимитом): только проба сразу,
+    и отпускает уже её удачный ответ. Новый 429 после снятия — снова держим."""
     now = now or time.time()
     held, until, why = limit_hold()
     st = _load_limit()
@@ -757,8 +758,7 @@ def limit_step(cursor, now=None):
             held = False                                    # этот лимит уже отпущен (учётка/pid), нового 429 после этого не было
         elif st.get("incident") == inc:
             acct = account_id()
-            reason = ("учётка сменилась" if st.get("acct") and acct and acct != st["acct"] else
-                      "сессия перезапущена, новый pid" if pid and st.get("pid") and pid != st["pid"] else "")
+            reason = "учётка сменилась" if st.get("acct") and acct and acct != st["acct"] else ""
             if reason:
                 log("limit: %s — отпускаю входящие раньше срока (%s)" % (reason, why))
                 st["released"], st["released_at"] = inc, now
@@ -778,9 +778,8 @@ def limit_step(cursor, now=None):
                 _pending.clear(); _save_pending()
             st = {"incident": inc, "since": since, "probe_at": now, "pid": pid, "why": why, "acct": account_id()}
             _save_limit(st)
-        elif now - st.get("probe_at", 0) >= PROBE_S:
-            if not st.get("pid"):
-                st["pid"] = pid
+        elif now - st.get("probe_at", 0) >= PROBE_S or (pid and pid != st.get("pid")):
+            st["pid"] = pid                 # новый pid сессии — проба сразу, не дожидаясь PROBE_S
             if not st.get("acct"):
                 st["acct"] = account_id()
             try:

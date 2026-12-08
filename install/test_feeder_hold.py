@@ -60,15 +60,23 @@ d.at = 2300.0                                            # новая подпи
 cur, held = F.limit_step(0, now=2310.0)
 chk("   новый 429 после снятия — снова держу", held)
 
-# ── 2. новый pid сессии → отпускаю; тоже переживает перезапуск кормильца ────────────────────────────────────
+# ── 2. новый pid при той же учётке — не отпускаю: проба сразу; отпускает её удачный ответ ─────────────────────
 os.remove(F.LIMIT_STATE); d = Datchik(); uchetka("uchetka-A"); logs.clear()
 F, fed = kormilec(d, None); pid(F, 100); F.limit_step(0, now=3000.0)
-F, fed = kormilec(d, None); pid(F, 200)                  # сессию перезапустили, пока кормилец тоже перезапускался
-cur, held = F.limit_step(0, now=3100.0)
-chk("2. новый pid сессии после перезапуска кормильца — отпущено", not held and any("новый pid" in m for m in logs), logs[-3:])
-os.remove(F.LIMIT_STATE); d = Datchik(); F, fed = kormilec(d, None); pid(F, 0); F.limit_step(0, now=3200.0); pid(F, 300)
+F, fed = kormilec(d, None); pid(F, 200)                  # дом перезапустили под тем же лимитом, учётка та же
+cur, held = F.limit_step(0, now=3010.0)
+chk("2. новый pid, учётка та же — держу; сессии НЕ сказано «подписка снова работает»", held and not any("Пропущено" in x or "снова работает" in x for x in fed), fed)
+chk("   вместо этого — проба сразу, не дожидаясь срока пробы", fed == [F.LIMIT_PROBE_TEXT] and json.load(open(F.LIMIT_STATE))["pid"] == 200, fed)
+cur, held = F.limit_step(0, now=3020.0)
+chk("   тот же pid через 10 с — пробу не повторяю", held and len(fed) == 1)
+pid(F, 300); cur, held = F.limit_step(0, now=3030.0)
+chk("   ещё один перезапуск под лимитом — ещё одна проба, входящие по-прежнему стоят, курсор на месте", held and len(fed) == 2 and cur == 0)
+d.on = False                                              # проба ответила: датчик видит удачный ход
+cur, held = F.limit_step(0, now=3040.0)
+chk("   удачная проба — отпущено, «пропущено» подано один раз", not held and sum("Пропущено" in x for x in fed) == 1)
+os.remove(F.LIMIT_STATE) if os.path.exists(F.LIMIT_STATE) else None; d = Datchik(); F, fed = kormilec(d, None); pid(F, 0); F.limit_step(0, now=3200.0); pid(F, 300)
 cur, held = F.limit_step(0, now=3210.0)
-chk("   pid не был известен (сессии не было) — появление pid само не отпускает", held)
+chk("   сессии не было, появилась — держу и подаю пробу", held and fed == [F.LIMIT_PROBE_TEXT])
 os.remove(F.LIMIT_STATE); d = Datchik(); os.remove(os.path.join(T, ".claude.json")); F, fed = kormilec(d, None); pid(F, 100); F.limit_step(0, now=3300.0)
 uchetka("uchetka-B"); cur, held = F.limit_step(0, now=3310.0)
 chk("   учётка не была известна — её появление само не отпускает", held)
