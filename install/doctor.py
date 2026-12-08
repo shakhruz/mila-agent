@@ -507,7 +507,9 @@ def backup_timer_full():
             text = f.read(65536)
     except OSError:
         return None
-    return bool(re.search(r"backup\.py\s+verify\b[^\n<']*--write(?:-on\s+[1-7]\b|(?![-\w]))", text))
+    if _platform() == "darwin":      # plist: команда может быть одной строкой или разбита на аргументы — читаем значения подряд
+        text = " ".join(re.findall(r"<string>(.*?)</string>", text, re.S))
+    return bool(re.search(r"backup\.py\s+verify\b[^\n<'&;|]*--write(?:-on\s+[1-7]\b|(?![-\w]))", text))
 
 
 def _full_rehearsal_age(out):

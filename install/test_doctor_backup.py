@@ -76,6 +76,19 @@ try:
     PL = "<plist><dict><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>%s</string></array></dict></plist>"
     unit(OLD.replace("&&", "&amp;&amp;"), PLIST, PL); r = row(MILA_PLATFORM="darwin"); check("как на macOS: старый plist — жёлтая", r["level"] == "warn" and "not set up" in r["detail"], r)
     unit(OLD.replace("&&", "&amp;&amp;") + " --write-on 7", PLIST, PL); r = row(MILA_PLATFORM="darwin"); check("как на macOS: plist с --write-on 7 — зелёная с пометкой", r["level"] == "ok" and "yet" in r["detail"], r)
+    # a plist whose command is split into separate arguments must read the same as the one-line form install.sh writes
+    PLS = "<plist><dict><key>ProgramArguments</key><array>%s</array></dict></plist>"
+    args = lambda *xs: "".join("<string>%s</string>\n" % x for x in xs)
+    unit(args("/usr/bin/python3", "/Users/ivan/.claude/hooks/backup.py", "verify", "--write-on", "7"), PLIST, PLS); r = row(MILA_PLATFORM="darwin")
+    check("как на macOS: plist разбит на аргументы, verify --write-on 7 — зелёная с пометкой (не жёлтая зря)", r["level"] == "ok" and "yet" in r["detail"], r)
+    unit(args("/usr/bin/python3", "/Users/ivan/.claude/hooks/backup.py", "verify"), PLIST, PLS); r = row(MILA_PLATFORM="darwin")
+    check("как на macOS: plist разбит на аргументы, verify без полной — жёлтая", r["level"] == "warn" and "not set up" in r["detail"], r)
+    unit(args("/bin/sh", "-c", "/usr/bin/python3 /Users/ivan/.claude/hooks/backup.py run &amp;&amp; /usr/bin/python3 /Users/ivan/.claude/hooks/backup.py verify --write-on 7") + "<key>StandardOutPath</key><string>/Users/ivan/.claude/backup.log</string>", PLIST, PLS); r = row(MILA_PLATFORM="darwin")
+    check("как на macOS: plist вида install.sh (одна строка, &amp;amp;, журнал следом) — зелёная с пометкой", r["level"] == "ok" and "yet" in r["detail"], r)
+    unit(args("/bin/sh", "-c", "/usr/bin/python3 /Users/ivan/.claude/hooks/backup.py run --write-on 7 &amp;&amp; /usr/bin/python3 /Users/ivan/.claude/hooks/backup.py verify"), PLIST, PLS); r = row(MILA_PLATFORM="darwin")
+    check("как на macOS: --write-on у run, а не у verify — жёлтая", r["level"] == "warn", r)
+    unit("/usr/bin/python3 /home/ivan/.claude/hooks/backup.py verify && /usr/bin/python3 /home/ivan/.claude/hooks/backup.py run --write-on 7"); r = row(MILA_PLATFORM="linux")
+    check("--write-on у следующей команды после verify (через &&) — не считается: жёлтая", r["level"] == "warn", r)
     unit(OLD); full(1); r = row(MILA_PLATFORM="linux"); check("полная была недавно — зелёная и при старой задаче (отметка важнее файла задачи)", r["level"] == "ok" and "not set up" not in r["detail"], r)
     full(30); r = row(MILA_PLATFORM="linux"); check("полной не было 30 суток — красная и при старой задаче", r["level"] == "bad" and "for 30 days" in r["detail"], r)
     os.remove(FM); os.remove(UNIT); os.remove(PLIST); r = row(MILA_PLATFORM="linux"); check("файла ночной задачи нет — как раньше: зелёная с пометкой", r["level"] == "ok" and "yet" in r["detail"], r)
