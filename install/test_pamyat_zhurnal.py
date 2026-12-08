@@ -16,10 +16,18 @@ def now():
     clock[0] += 1; return clock[0]
 def dev(name, vis="personal"):
     d = os.path.join(T, name); os.makedirs(os.path.join(d, "memory")); return P.Device(os.path.join(d, "j"), os.path.join(d, "memory"), name, vis, now)
-def put(d, key, text):
-    p = os.path.join(d.mem, key); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(text)
-def get(d, key):
+HEAD = "---\nsource: owner\n---\n"      # схема v2: у каждой карточки источник в шапке
+def put(d, key, text, head=HEAD):
+    p = os.path.join(d.mem, key); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(head + text)
+def raw(d, key):
     p = os.path.join(d.mem, key); return open(p, encoding="utf-8").read() if os.path.isfile(p) else None
+def get(d, key):
+    """Текст карточки без шапки с источником и без блока противоречия — как его писал put()."""
+    r = raw(d, key)
+    if r is None:
+        return None
+    r = P.bez_bloka(r)
+    return r[len(HEAD):] if r.startswith(HEAD) else r
 def hubrows(h):
     return [json.loads(l) for l in open(h.jpath, encoding="utf-8")] if os.path.isfile(h.jpath) else []
 H = P.Hub(os.path.join(T, "uzel")); A = dev("server"); B = dev("macmini")

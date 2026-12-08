@@ -2,10 +2,13 @@
 """Единая память Милы — прототип этапа 1–2 (PLAN.md): журнал неизменяемых событий, файлы памяти как его проекция,
 узел памяти со сквозным номером, обмен по курсору. Только стандартная библиотека, сети нет: «узел» — папка, обмен — вызовы.
 
-Событие: {id, ts, device, vis, kind, key, text, ref?, seq?}
+Событие v2: {v: 2, id, ts, device, vis, kind, key, text, source, supersedes?, seq?}   (v1 — без v и source, с ref — читается, но не отдаётся)
+  source — откуда запись (обязателен): owner · mila · document: <что> · device: <id> · perenos: <ГГГГ-ММ-ДД>.
+           В файле карточки живёт полем `source:` в шапке (между строками ---). Карточка без источника событием не становится.
+  supersedes — id события, которое это событие заменяет; заменённое считается устаревшим (ustarelo), но не удаляется.
   vis  — local-only (не покидает устройство — по коду) · personal (устройства владельца) · team (команда клиента)
   kind — card (карточка памяти: key = путь файла в memory/, text = содержимое) · forget (забыть key на всех устройствах)
-  ref  — id события, которое это событие поправляет; seq — номер, который даёт узел (единый порядок для всех устройств)
+  ref  — то же, что supersedes, в событиях v1; seq — номер, который даёт узел (единый порядок для всех устройств)
 
 Устройство: Device(dir, memory_dir, device_id, default_vis)
   scan()     файлы → события: новая или изменённая карточка становится событием (правка — со ссылкой на прежнее)
@@ -49,11 +52,72 @@ def sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# ── Схема v2: источник (вид проверяется кодом, уточнение свободное) ─────────────────────────────────────────────
+SRC_BARE = ("owner", "mila")                      # «сказал владелец», «вывод Милы» — уточнение не обязательно
+SRC_DETAIL = ("document", "device", "perenos")    # «из документа …», «с другого устройства: <id>», «перенос из файлов памяти <дата>»
+_SRC_RX = re.compile(r"^(owner|mila|document|device|perenos)(?::[ \t]*(.{1,200}))?$")
+_DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_HEAD_RX = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
+
+
+def norm_source(v):
+    """Источник в едином виде («вид» или «вид: уточнение») или None, если он не годится."""
+    if not isinstance(v, str):
+        return None
+    m = _SRC_RX.match(v.strip())
+    if not m:
+        return None
+    kind, det = m.group(1), (m.group(2) or "").strip()
+    if kind in SRC_BARE:
+        return kind + (": " + det if det else "")
+    if not det or (kind == "device" and not ID_RX.match(det)) or (kind == "perenos" and not _DATE_RX.match(det)):
+        return None
+    return "%s: %s" % (kind, det)
+
+
+def card_source(text):
+    """Источник из шапки карточки (поле source: между строками ---) или None."""
+    m = _HEAD_RX.match(text or "")
+    if not m:
+        return None
+    for line in m.group(1).split("\n"):
+        if line.startswith("source:"):
+            return norm_source(line[len("source:"):])
+    return None
+
+
+def with_source(text, source):
+    """Текст карточки с полем source в шапке (шапка создаётся, если её нет; прежнее поле заменяется)."""
+    m = _HEAD_RX.match(text or "")
+    if not m:
+        return "---\nsource: %s\n---\n%s" % (source, text or "")
+    lines = [l for l in m.group(1).split("\n") if not l.startswith("source:")] + ["source: %s" % source]
+    return "---\n%s\n---\n%s" % ("\n".join(lines), text[m.end():])
+
+
+def sup(e):
+    """id события, которое e заменяет (supersedes в v2, ref в v1)."""
+    return e.get("supersedes") or e.get("ref")
+
+
+def ustarelo(evs):
+    """id событий, заменённых более новыми (правка факта = новое событие; старое остаётся, статус считается по ссылке)."""
+    ids = {e["id"] for e in evs}
+    return {sup(e) for e in evs if sup(e) in ids}
+
+
 def valid(e):
     return (isinstance(e, dict) and isinstance(e.get("id"), str) and bool(ID_RX.match(e["id"])) and isinstance(e.get("ts"), (int, float))
             and isinstance(e.get("device"), str) and bool(ID_RX.match(e["device"])) and e.get("vis") in VIS and e.get("kind") in KINDS
             and isinstance(e.get("key"), str) and bool(KEY_RX.match(e["key"])) and ".." not in e["key"].split("/")
-            and isinstance(e.get("text"), str) and len(e["text"]) <= MAX_TEXT and (e.get("ref") is None or isinstance(e["ref"], str)))
+            and isinstance(e.get("text"), str) and len(e["text"]) <= MAX_TEXT and (e.get("ref") is None or isinstance(e["ref"], str))
+            and (e.get("supersedes") is None or isinstance(e["supersedes"], str)) and e.get("v", 1) in (1, 2)
+            and (e.get("v", 1) == 1 or (e.get("source") is not None and norm_source(e.get("source")) == e.get("source"))))
+
+
+def valid_v2(e):
+    """Годится к обмену: событие v2 с источником. События v1 (без источника) узел и устройства друг от друга не принимают."""
+    return valid(e) and e.get("v") == 2
 
 
 def _read(path):
@@ -93,6 +157,29 @@ def _save(path, obj):
     os.replace(tmp, path)
 
 
+# ── Противоречие в файле карточки: вторая версия показана блоком в конце файла; блок — не текст карточки ─────────
+# Текст карточки должен вернуться из файла байт в байт. Если он кончается переводом строки — блок идёт сразу за ним
+# (метка BLOK_A); если нет — перед блоком добавлен один перевод строки, и об этом говорит другая метка (BLOK_A0).
+BLOK_A, BLOK_A0, BLOK_Z = "<!-- mila:protivorechie -->", "<!-- mila:protivorechie:0 -->", "<!-- /mila:protivorechie -->"
+_BLOK_RX = re.compile(r"(?:" + re.escape(BLOK_A) + r"|\n" + re.escape(BLOK_A0) + r").*?" + re.escape(BLOK_Z) + r"\n?", re.S)
+
+
+def bez_bloka(text):
+    """Текст карточки без блока противоречия (блок дописывает проекция; событием он не становится)."""
+    return _BLOK_RX.sub("", text or "")
+
+
+def blok(rivals, text=""):
+    """Блок «есть другая версия»: устройство, дата, источник и текст каждой — обе версии целы и видны в самом файле.
+    text — текст карточки, за которым пойдёт блок (нужен, чтобы выбрать метку начала)."""
+    nl = text.endswith("\n") or not text
+    out = [BLOK_A if nl else "\n" + BLOK_A0, "## Противоречие: есть другая версия этой карточки", "Обе версии сохранены. Чтобы снять противоречие — поправьте текст карточки выше.", ""]
+    for x in sorted(rivals, key=lambda x: (x["ts"], x["id"])):
+        out += ["### %s · %s · источник: %s" % (x["device"], time.strftime("%Y-%m-%d %H:%M", time.gmtime(x["ts"])), x.get("source") or "не указан"),
+                bez_bloka(x["text"]).rstrip("\n"), ""]
+    return "\n".join(out + [BLOK_Z]) + "\n"
+
+
 class Device:
     def __init__(self, dir, memory_dir, device_id, default_vis="local-only", now=time.time):
         assert ID_RX.match(device_id) and default_vis in VIS
@@ -112,7 +199,7 @@ class Device:
 
     def state(self):
         s = _state(self.spath, {})
-        s.setdefault("sent", []); s.setdefault("cursor", 0); s.setdefault("files", {}); s.setdefault("vis", {}); s.setdefault("stat", {}); s.setdefault("held", {})
+        s.setdefault("sent", []); s.setdefault("cursor", 0); s.setdefault("files", {}); s.setdefault("vis", {}); s.setdefault("stat", {}); s.setdefault("held", {}); s.setdefault("nosrc", [])
         return s
 
     def _files(self):
@@ -145,16 +232,18 @@ class Device:
                     st = os.stat(p); was = s["stat"].get(key)
                     if was and was[0] == st.st_mtime_ns and was[1] == st.st_size:
                         out[key] = was[2]; continue
-                    h = sha(open(p, encoding="utf-8").read()); s["stat"][key] = [st.st_mtime_ns, st.st_size, h]; out[key] = h
+                    h = sha(bez_bloka(open(p, encoding="utf-8").read())); s["stat"][key] = [st.st_mtime_ns, st.st_size, h]; out[key] = h
                 except (OSError, UnicodeDecodeError):
                     pass
         for gone in set(s["stat"]) - set(out):
             s["stat"].pop(gone, None)
         return out
 
-    def _put(self, s, key, text):
+    def _put(self, s, key, text, dop=""):
+        """Файл карточки: текст события и, если есть, блок противоречия (dop). sha в состоянии — по тексту без блока."""
         path = os.path.join(self.mem, key); os.makedirs(os.path.dirname(path) or self.mem, exist_ok=True)
-        open(path, "w", encoding="utf-8").write(text); st = os.stat(path); s["stat"][key] = [st.st_mtime_ns, st.st_size, sha(text)]
+        open(path, "w", encoding="utf-8").write(text + dop)
+        st = os.stat(path); s["stat"][key] = [st.st_mtime_ns, st.st_size, sha(text)]
 
     def _last(self, evs=None):
         """key → последнее событие по этому ключу (по seq узла, свои неотданные — после)."""
@@ -182,32 +271,39 @@ class Device:
     def scan(self):
         """Файлы → события. Возвращает новые события."""
         evs = self.events(); s = self.state(); last = self._last(evs); new = []
-        shas = self._shas(s)
+        shas = self._shas(s); nosrc = {k for k in s["nosrc"] if k in shas and s["files"].get(k) != shas[k]}
         for key, h in shas.items():
             if s["files"].get(key) == h:
                 continue
             try:
-                text = open(os.path.join(self.mem, key), encoding="utf-8").read()
+                text = bez_bloka(open(os.path.join(self.mem, key), encoding="utf-8").read())
             except (OSError, UnicodeDecodeError):
                 continue
+            src = card_source(text)
+            if src is None:                     # без источника запись не принимается: карточка остаётся файлом и названа в status
+                nosrc.add(key); continue
             prev = last.get(key)
-            e = {"id": "e" + uuid.uuid4().hex, "ts": self.now(), "device": self.id, "vis": s["vis"].get(key, prev["vis"] if prev and prev["kind"] == "card" else self.default_vis),
-                 "kind": "card", "key": key, "text": text[:MAX_TEXT]}
+            e = {"v": 2, "id": "e" + uuid.uuid4().hex, "ts": self.now(), "device": self.id, "vis": s["vis"].get(key, prev["vis"] if prev and prev["kind"] == "card" else self.default_vis),
+                 "kind": "card", "key": key, "text": text[:MAX_TEXT], "source": src}
             if prev:
-                e["ref"] = prev["id"]
-            new.append(e); s["files"][key] = sha(text)
+                e["supersedes"] = prev["id"]
+            new.append(e); s["files"][key] = sha(text); nosrc.discard(key)
+        s["nosrc"] = sorted(nosrc)
         if new:
             _write(self.jpath, evs + new)
         _save(self.spath, s)
         return new
 
-    def forget(self, key):
-        """«Забыть»: событие, которое исполняется на всех устройствах; здесь — сразу (файл и тексты прежних событий)."""
+    def forget(self, key, source="owner"):
+        """«Забыть»: событие, которое исполняется на всех устройствах; здесь — сразу (файл и тексты прежних событий).
+        Источник — слово человека (owner), если не сказано иное."""
+        src = norm_source(source)
+        assert src, "forget: источник не годится"
         prev = self._last().get(key)
-        e = {"id": "e" + uuid.uuid4().hex, "ts": self.now(), "device": self.id, "vis": prev["vis"] if prev else self.default_vis,
-             "kind": "forget", "key": key, "text": ""}
+        e = {"v": 2, "id": "e" + uuid.uuid4().hex, "ts": self.now(), "device": self.id, "vis": prev["vis"] if prev else self.default_vis,
+             "kind": "forget", "key": key, "text": "", "source": src}
         if prev:
-            e["ref"] = prev["id"]
+            e["supersedes"] = prev["id"]
         _write(self.jpath, self.events() + [e]); self.project()
         return e
 
@@ -216,8 +312,8 @@ class Device:
         (и её неотданные события тоже), а в состоянии остаётся «held» — status называет число и виды."""
         s = self.state(); sent = set(s["sent"]); out = []; held = dict(s.get("held") or {}); changed = False
         for e in self.events():
-            if e["device"] != self.id or e["vis"] == "local-only" or e["id"] in sent:
-                continue
+            if e["device"] != self.id or e["vis"] == "local-only" or e["id"] in sent or e.get("v") != 2:
+                continue                    # события v1 (без источника) не уходят — до команды переноса
             kind = secret_kind(e.get("text", "")) if e["kind"] == "card" else None
             if kind:
                 self.set_vis(e["key"], "local-only"); held[e["key"]] = kind; changed = True
@@ -240,7 +336,7 @@ class Device:
     def merge(self, remote, cursor=None):
         evs = self.events(); have = {e["id"] for e in evs}; n = 0
         for r in remote:
-            if not valid(r) or r["vis"] == "local-only" or r["id"] in have or not isinstance(r.get("seq"), int):
+            if not valid_v2(r) or r["vis"] == "local-only" or r["id"] in have or not isinstance(r.get("seq"), int):
                 continue
             evs.append(dict(r)); have.add(r["id"]); n += 1
         s = self.state(); was = s["cursor"]
@@ -276,13 +372,23 @@ class Device:
             here = files.get(key); want = sha(e["text"])
             if here is not None and here != want and s["files"].get(key) != here:
                 continue      # файл здесь создали или правили, а событием это ещё не стало — не затираем: сначала scan(), потом проекция
-            if here is None or here != want:
-                self._put(s, key, e["text"]); out["written"].append(key)
-            s["files"][key] = want
-            # конфликт смысла: две правки одной и той же версии с разных устройств. В файле — поздняя по номеру узла,
-            # другая лежит рядом и названа; следующая правка поверх победившей снимает расхождение.
-            rivals = [x for x in by_key.get(key, ()) if x["kind"] == "card" and x["id"] != e["id"] and x.get("ref") == e.get("ref")
+            # противоречие: две версии одной карточки без ссылки друг на друга (обе заменяют одно и то же) с разных устройств.
+            # Обе хранятся с датами; в файле — поздняя по номеру узла, другая показана блоком в этом же файле и лежит рядом.
+            rivals = [x for x in by_key.get(key, ()) if x["kind"] == "card" and x["id"] != e["id"] and sup(x) == sup(e)
                       and x["device"] != e["device"] and x["text"] and sha(x["text"]) != want]
+            dop = blok(rivals, e["text"]) if rivals else ""
+            if dop and here == want:                # блок могли стереть руками, не тронув текст — тогда он возвращается
+                try:
+                    na_meste = open(path, encoding="utf-8").read().endswith(dop)
+                except (OSError, UnicodeDecodeError):
+                    na_meste = False
+            else:
+                na_meste = True
+            if here is None or here != want or s.get("blok", {}).get(key, "") != sha(dop) or not na_meste:
+                self._put(s, key, e["text"], dop); out["written"].append(key)
+            s.setdefault("blok", {})[key] = sha(dop)
+            s["files"][key] = want
+            # следующая правка поверх победившей снимает противоречие (соперник перестаёт заменять то же самое).
             for c in self._conflict_files(key):
                 os.remove(c)
             if rivals:
@@ -312,10 +418,51 @@ class Device:
             if e["kind"] == "forget":
                 lines.append("%s · забыто по слову человека" % e["device"])
             else:
-                lines.append("%s · %s · %s" % (e["device"], "правка" if e.get("ref") in seen else "новая карточка", e["key"]))
+                lines.append("%s · %s · %s" % (e["device"], "правка" if sup(e) in seen else "новая карточка", e["key"]))
+        for key, devs in sorted(self.protivorechiya().items()):                    # правило 3: сводка называет противоречие
+            if key not in gone:
+                lines.append("⚠ противоречие · %s · версии: %s" % (key, ", ".join(devs)))
         head = "На других устройствах с прошлого раза: %d" % len(lines) if lines else "На других устройствах с прошлого раза — без изменений"
         more = ["…и ещё %d" % (len(lines) - limit)] if len(lines) > limit else []
         return [head] + lines[-limit:] + more
+
+    def protivorechiya(self):
+        """key → устройства, чьи версии карточки спорят (две версии без ссылки друг на друга), по текущему журналу."""
+        evs = self.events(); last = self._last(evs); out = {}
+        for key, e in last.items():
+            if e["kind"] != "card":
+                continue
+            r = [x for x in evs if x["key"] == key and x["kind"] == "card" and x["id"] != e["id"] and sup(x) == sup(e)
+                 and x["device"] != e["device"] and x["text"] and sha(x["text"]) != sha(e["text"])]
+            if r:
+                out[key] = sorted({e["device"]} | {x["device"] for x in r})
+        return out
+
+    def perenos(self, data):
+        """Команда переноса: карточкам без источника в шапку ставится `source: perenos: <дата>`,
+        своим ещё не отданным событиям v1 — то же в журнале. Правит файлы памяти: запускать после копии дома.
+        Возвращает {"files": [...], "events": N}."""
+        src = norm_source("perenos: %s" % data)
+        assert src, "perenos: дата ГГГГ-ММ-ДД"
+        self.scan(); s = self.state(); done = []
+        for key in list(s["nosrc"]):
+            path = os.path.join(self.mem, key)
+            try:
+                text = open(path, encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            if card_source(bez_bloka(text)) is None and not os.path.islink(path):
+                open(path, "w", encoding="utf-8").write(with_source(text, src)); done.append(key)
+        evs = self.events(); sent = set(s["sent"]); n = 0
+        for e in evs:
+            if e["device"] == self.id and e.get("v", 1) == 1 and e["id"] not in sent:
+                e["v"] = 2; e["source"] = src; n += 1
+                if e.get("ref") and not e.get("supersedes"):
+                    e["supersedes"] = e.pop("ref")
+        if n:
+            _write(self.jpath, evs)
+        self.scan()
+        return {"files": sorted(done), "events": n}
 
     def sync(self, hub, role="owner"):
         """Один круг обмена: файлы → события → узлу; с узла → события → файлы. Возвращает счёт."""
@@ -344,11 +491,11 @@ class Hub:
             return []
         evs = _read(self.jpath); have = {e["id"]: e for e in evs}; out = []; seq = max([e["seq"] for e in evs] or [0])
         for e in events:
-            if not valid(e) or e["vis"] == "local-only" or e["device"] != device:      # local-only узел не принимает, даже если прислали
+            if not valid_v2(e) or e["vis"] == "local-only" or e["device"] != device:   # без источника и local-only узел не принимает, даже если прислали
                 continue
             if e["id"] in have:
                 out.append(have[e["id"]]); continue
-            seq += 1; r = {k: e[k] for k in ("id", "ts", "device", "vis", "kind", "key", "text", "ref") if k in e}; r["seq"] = seq
+            seq += 1; r = {k: e[k] for k in ("v", "id", "ts", "device", "vis", "kind", "key", "text", "source", "supersedes", "ref") if k in e}; r["seq"] = seq
             evs.append(r); have[r["id"]] = r; out.append(r)
         forgotten = {e["key"] for e in evs if e["kind"] == "forget"}
         for e in evs:                                            # забытое — и на узле без текста
@@ -397,7 +544,12 @@ def main(argv=None):
         evs = d.events(); st = d.state()
         unsent = d.to_send(); st = d.state()
         out = {"device": d.id, "journal": d.jpath, "memory": d.mem, "events": len(evs), "cards": len({e["key"] for e in evs if e["kind"] == "card"}),
-               "unsent": len(unsent), "cursor": st.get("cursor", 0), "default_vis": d.default_vis, "held": len(st.get("held") or {})}
+               "unsent": len(unsent), "cursor": st.get("cursor", 0), "default_vis": d.default_vis, "held": len(st.get("held") or {}),
+               "no_source": len(st.get("nosrc") or []), "v1_unsent": len([e for e in evs if e["device"] == d.id and e.get("v", 1) == 1 and e["id"] not in set(st.get("sent") or [])]),
+               "conflicts": len(d.protivorechiya())}
+        if out["no_source"]:
+            out["no_source_note"] = "без источника (в журнал не входят, остаются файлами): %s%s — поле source: в шапке карточки или команда migrate" % (
+                ", ".join(st["nosrc"][:5]), " и ещё %d" % (out["no_source"] - 5) if out["no_source"] > 5 else "")
         if out["held"]:
             out["held_note"] = "не отдано: %d (секрет) — карточки переведены в local-only: %s" % (out["held"], ", ".join("%s (%s)" % kv for kv in sorted(st["held"].items())[:5]))
         print(json.dumps(out, ensure_ascii=False)); return 0
@@ -411,12 +563,17 @@ def main(argv=None):
     if cmd == "vis":
         if len(a) < 3 or a[2] not in VIS: print("vis: нужны карточка и видимость (%s)" % "|".join(VIS), file=sys.stderr); return 2
         d.set_vis(a[1], a[2]); print(json.dumps({"device": d.id, "key": a[1], "vis": a[2]}, ensure_ascii=False)); return 0
+    if cmd == "migrate":
+        if len(a) < 3 or a[2] != "--yes" or not _DATE_RX.match(a[1]):
+            print("migrate: нужны дата ГГГГ-ММ-ДД и --yes. Команда правит файлы памяти (ставит source: perenos: <дата>) — "
+                  "сначала сделайте копию: `mila backup run` и `mila backup verify --write`", file=sys.stderr); return 2
+        r = d.perenos(a[1]); print(json.dumps({"device": d.id, "migrate": {"files": len(r["files"]), "events": r["events"]}}, ensure_ascii=False)); return 0
     if cmd == "sync":
         hub_dir = a[1] if len(a) > 1 else os.environ.get("MILA_PAMYAT_HUB")
         if not hub_dir: print("sync: нужна папка узла (аргумент или MILA_PAMYAT_HUB); сеть — этап 2", file=sys.stderr); return 2
         r = d.sync(Hub(os.path.expanduser(hub_dir)), os.environ.get("MILA_PAMYAT_ROLE") or "owner")
         print(json.dumps({"device": d.id, "sync": r}, ensure_ascii=False)); return 0
-    print("pamyat_zhurnal.py status|scan|project|forget <карточка>|vis <карточка> <видимость>|sync [папка узла]", file=sys.stderr); return 2
+    print("pamyat_zhurnal.py status|scan|project|forget <карточка>|vis <карточка> <видимость>|migrate <ГГГГ-ММ-ДД> --yes|sync [папка узла]", file=sys.stderr); return 2
 
 
 if __name__ == "__main__":

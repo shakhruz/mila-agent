@@ -404,6 +404,25 @@ code, not by promise. Visibility is `personal` by default (the owner's own devic
 `team` is a deliberate step up. For now the exchange goes through a shared folder
 (`sync <folder>`); the network node is the next step.
 
+Every record says where it came from. A card carries a `source:` line in its header
+(between the `---` lines): `owner` (the owner said so), `mila` (Mila's own conclusion),
+`document: <which>`, `device: <id>`, or `perenos: <date>` for cards carried over from
+the old files. The kind is checked by code; a card without a source stays a file, does
+not enter the journal and is named in `mila memory status`. An edit is a new event that
+points at the one it replaces — the old version becomes outdated but is not deleted;
+only «forget» erases text. Two versions written without a connection are a
+contradiction: both are kept with their dates, the later one is in the file, the other
+is shown in a block at the end of the same file, and the session summary names it. To
+settle it, edit the card's text.
+
+```
+$ mila memory migrate 2026-12-08 --yes
+```
+
+`migrate` writes `source: perenos: <date>` into the header of every card that has no
+source. It edits your memory files — run `mila backup run` and
+`mila backup verify --write` first.
+
 ## What is worth backing up
 
 ```

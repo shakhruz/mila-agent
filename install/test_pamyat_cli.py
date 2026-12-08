@@ -17,8 +17,9 @@ def run(env, *a):
     r = subprocess.run([sys.executable, os.path.join(H, "pamyat_zhurnal.py")] + list(a), capture_output=True, text=True, env=env, preexec_fn=lambda: os.umask(0o022))
     try: return r.returncode, json.loads(r.stdout), r.stderr
     except ValueError: return r.returncode, r.stdout, r.stderr
-def put(mem, rel, text):
-    p = os.path.join(mem, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(text)
+HEAD = "---\nsource: owner\n---\n"      # схема v2: у каждой карточки источник в шапке
+def put(mem, rel, text, head=HEAD):
+    p = os.path.join(mem, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", encoding="utf-8").write(head + text)
 hA, mA, eA = dev("server"); hB, mB, eB = dev("macmini")
 rc, s, err = run(eA, "status")
 check("status до журнала: устройство, память, событий 0, видимость по умолчанию personal", rc == 0 and s["device"] == "server" and s["events"] == 0 and s["default_vis"] == "personal" and s["memory"] == mA, (rc, s, err))
@@ -28,7 +29,7 @@ rc, s, _ = run(eA, "vis", "zametka.md", "local-only"); check("vis: карточ�
 rc, s, _ = run(eA, "status"); check("status после scan: событий ≥2, карточек 2, не отправлено ≥1", s["events"] >= 2 and s["cards"] == 2 and s["unsent"] >= 1, s)
 rc, s, _ = run(eA, "sync"); check("sync сервера с узлом-папкой: отправлено ≥1", rc == 0 and s["sync"]["sent"] >= 1, s)
 rc, s, _ = run(eB, "sync"); check("sync Мака: получена карточка клиента, local-only не пришла", rc == 0 and s["sync"]["received"] >= 1 and os.path.exists(os.path.join(mB, "klient-x.md")) and not os.path.exists(os.path.join(mB, "zametka.md")), (s, os.listdir(mB)))
-check("файл на Маке — тот же текст", open(os.path.join(mB, "klient-x.md"), encoding="utf-8").read() == "клиент X — встреча в четверг\n")
+check("файл на Маке — тот же текст", open(os.path.join(mB, "klient-x.md"), encoding="utf-8").read() == HEAD + "клиент X — встреча в четверг\n")
 put(mB, "klient-x.md", "клиент X — встреча перенесена на пятницу\n"); run(eB, "sync"); rc, s, _ = run(eA, "sync")
 check("правка на Маке → после sync сервера файл обновлён", open(os.path.join(mA, "klient-x.md"), encoding="utf-8").read().endswith("пятницу\n"), s)
 rc, s, _ = run(eA, "forget", "klient-x.md"); check("forget: событие создано, файл на сервере стёрт", rc == 0 and s["event"] and not os.path.exists(os.path.join(mA, "klient-x.md")), s)
