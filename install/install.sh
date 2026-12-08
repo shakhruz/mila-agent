@@ -509,7 +509,9 @@ BK="$HOOK_DIR/backup.py"
 BK_LOG="$CLAUDE_DIR/backup.log"
 BK_TIME="${MILA_BACKUP_TIME:-03:$(printf '%02d' "$TURNS_MIN")}"
 BK_H="${BK_TIME%%:*}"; BK_M="${BK_TIME##*:}"
-BK_CMD="$PY_BIN $BK run${MILA_BACKUP_TARGET:+ --to $MILA_BACKUP_TARGET} && $PY_BIN $BK verify"
+# The rehearsal is dry every night and a full one — a real write into a temporary home — once a week, on Sunday (--write-on 7):
+# writing gigabytes nightly wears the disk for nothing, never writing leaves "will it fit and land" untested.
+BK_CMD="$PY_BIN $BK run${MILA_BACKUP_TARGET:+ --to $MILA_BACKUP_TARGET} && $PY_BIN $BK verify --write-on 7"
 BLABEL="com.milagpt.backup"
 BPLIST="$HOME/Library/LaunchAgents/$BLABEL.plist"
 if [[ "$(uname -s)" == "Darwin" ]]; then
@@ -543,7 +545,7 @@ PLISTEOF
       launchctl bootout "gui/$(id -u)/$BLABEL" 2>/dev/null || true
       launchctl bootstrap "gui/$(id -u)" "$BPLIST" 2>/dev/null \
         || launchctl load -w "$BPLIST" 2>/dev/null || true
-      say "$BLABEL — daily at $BK_TIME (run + verify)"
+      say "$BLABEL — daily at $BK_TIME (run + verify; full rehearsal on Sundays)"
     fi
   fi
 elif command -v systemctl >/dev/null 2>&1; then
@@ -580,7 +582,7 @@ UNITEOF
     else
       systemctl --user daemon-reload 2>/dev/null || true
       systemctl --user enable --now mila-backup.timer 2>/dev/null \
-        && say "mila-backup.timer — daily at $BK_TIME (run + verify)" \
+        && say "mila-backup.timer — daily at $BK_TIME (run + verify; full rehearsal on Sundays)" \
         || problem "could not enable the backup timer — run: systemctl --user enable --now mila-backup.timer"
     fi
   fi

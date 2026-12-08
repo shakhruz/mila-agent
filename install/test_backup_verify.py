@@ -91,6 +91,25 @@ r = bk(A, "verify", "--out", OUT, "--write", MILA_BACKUP_MIN_FREE_MB=str(10 ** 9
 check("--write при нехватке места: 🟡 «места для полной репетиции нет … проба без записи», код 0", r.returncode == 0 and first(r).startswith("🟡") and "места для полной репетиции нет" in first(r) and "проба без записи" in first(r), (r.stdout, r.stderr))
 r = bk(A, "verify", "--out", OUT)
 check("без --write — по-прежнему проба, «на диск не писала»", "на диск не писала" in r.stdout and "записано во временный дом" not in first(r), r.stdout)
+# 1г. --write-on N: полная репетиция только в названный день недели (так ставит ночной таймер: вс), в остальные — проба
+r = bk(A, "verify", "--out", OUT, "--write-on", "7", MILA_BACKUP_TODAY="2026-12-13")     # воскресенье
+check("--write-on 7 в воскресенье: полная репетиция, «записано во временный дом»", r.returncode == 0 and "записано во временный дом %d" % len(FILES) in first(r), r.stdout)
+for den, imya in (("2026-12-12", "суббота"), ("2026-12-14", "понедельник"), ("2026-12-09", "среда")):
+    r = bk(A, "verify", "--out", OUT, "--write-on", "7", MILA_BACKUP_TODAY=den)
+    check("--write-on 7, %s: проба без записи, 🟢" % imya, r.returncode == 0 and first(r).startswith("🟢") and "на диск не писала" in r.stdout and "записано во временный дом" not in first(r), r.stdout)
+r = bk(A, "verify", "--out", OUT, "--write-on", "1", MILA_BACKUP_TODAY="2026-12-14")
+check("--write-on 1 в понедельник: полная репетиция — день берётся из флага, не зашит", "записано во временный дом" in first(r), r.stdout)
+r = bk(A, "verify", "--out", OUT, "--write", "--write-on", "7", MILA_BACKUP_TODAY="2026-12-09")
+check("--write вместе с --write-on: явный --write сильнее — запись в любой день", "записано во временный дом" in first(r), r.stdout)
+for plohoj in ("0", "8", "вс"):
+    r = bk(A, "verify", "--out", OUT, "--write-on", plohoj)
+    check("--write-on %s — отказ разбора (код 2), копия не трогается" % plohoj, r.returncode == 2, r.stdout + r.stderr)
+r = bk(A, "verify", "--out", OUT, "--write-on", "7", MILA_BACKUP_TODAY="не-дата")
+check("битая дата в MILA_BACKUP_TODAY — берётся сегодняшний день, не падение", r.returncode == 0 and first(r).startswith("🟢"), r.stdout + r.stderr)
+sys.path.insert(0, H); import backup as _B, datetime as _D
+check("write_today: без флага — нет; каждый день недели совпадает только со своим номером", not _B.write_today(None) and not _B.write_today(0)
+      and all(_B.write_today(n, _D.date(2026, 12, 7) + _D.timedelta(days=i)) == (n == i + 1) for n in range(1, 8) for i in range(7)))
+check("--write-on: временный дом убран и после недельной репетиции", snapshot(TMP) == before_tmp, snapshot(TMP))
 # 2. последняя — по времени, не по имени
 old = os.path.join(OUT, "mila-aaa-00000000-000000.tar.gz"); shutil.copy(PLAIN, old); os.utime(old, (time.time() - 40 * 3600,) * 2)
 r = bk(A, "verify", "--out", OUT)

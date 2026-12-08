@@ -21,7 +21,7 @@
   backup.py run --out DIR   # положить в конкретное место
   backup.py list            # какие архивы есть
   backup.py restore --file АРХИВ [--key КЛЮЧ] [--dry-run]   # на новой машине: разложить копию по местам
-  backup.py verify [--file АРХИВ] [--key КЛЮЧ] [--write]   # репетиция: восстановится ли последняя копия (во временном доме; --write — с настоящей записью)
+  backup.py verify [--file АРХИВ] [--key КЛЮЧ] [--write | --write-on 1-7]   # репетиция: восстановится ли последняя копия (во временном доме; --write — с настоящей записью)
 """
 import argparse
 import contextlib
@@ -37,7 +37,7 @@ import sys
 import tarfile
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR", os.path.expanduser("~/.claude"))
 STATE = os.environ.get("TELEGRAM_STATE_DIR",
@@ -672,6 +672,20 @@ def _verify_status_line(out_dir, latest=None):
     return "%s Последняя репетиция %s: копия %s %s (%s)%s%s" % (mark, t.strftime("%d.%m %H:%M"), name, word, m.get("line", "")[:80], stale, other)
 
 
+def write_today(write_on, today=None):
+    """--write-on N: сегодня ли день полной репетиции. Запись гигабайт каждую ночь — лишний износ и место; раз в неделю — в самый раз.
+    День — по часам машины; MILA_BACKUP_TODAY=ГГГГ-ММ-ДД — для проверки."""
+    if not write_on:
+        return False
+    if today is None:
+        raw = os.environ.get("MILA_BACKUP_TODAY")
+        try:
+            today = date.fromisoformat(raw) if raw else date.today()
+        except ValueError:
+            today = date.today()
+    return today.isoweekday() == int(write_on)
+
+
 def cmd_verify(out_dir, file=None, key=None, write=False):
     """Как _verify_inner, плюс отметка рядом с архивами: первая строка вердикта и цвет — status их покажет."""
     buf = io.StringIO()
@@ -1056,6 +1070,8 @@ def main():
     ap.add_argument("--key", help="decrypt, restore, verify: закрытый ключ клиента (PEM)")
     ap.add_argument("--dry-run", action="store_true", help="restore: показать счёт, на диск не писать")
     ap.add_argument("--write", action="store_true", help="verify: полная репетиция — настоящая запись во временный дом (место проверяется), потом сверка и уборка")
+    ap.add_argument("--write-on", type=int, choices=range(1, 8), metavar="1-7",
+                    help="verify: полная репетиция (как --write) только в этот день недели (1 — пн … 7 — вс), в остальные дни — проба без записи; так ставит ночной таймер")
     ap.add_argument("--dest", help="decrypt: куда положить открытый архив")
     args = ap.parse_args()
 
@@ -1075,7 +1091,7 @@ def main():
             return 2
         return cmd_restore(os.path.expanduser(args.file), args.key, args.dry_run)
     if args.command == "verify":
-        return cmd_verify(out, args.file, args.key, args.write)
+        return cmd_verify(out, args.file, args.key, args.write or write_today(args.write_on))
     return cmd_list(out)
 
 
