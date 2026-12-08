@@ -395,6 +395,7 @@ def cmd_status(out_dir, target=None):
     print("Архивы: %d, последний %s (%s, %s) · занимают %s"
           % (len(rows), name, human_size(size), when, human_size(archives_bytes(out_dir))))
     print(_verify_status_line(out_dir, max(rows, key=lambda r: r[2])[0]))
+    print(_full_status_line(out_dir))
     plain = [n for n, _s, _m in rows if n.endswith(".tar.gz")]
     if plain and any(n.endswith(".tar.gz.cms") for n, _s, _m in rows):
         print("🟡 Открытых копий (без шифрования, остались с прошлого): %d — backup.py их не трогает, удаляет их сам владелец." % len(plain))
@@ -641,11 +642,16 @@ VERIFY_FRESH_H = 26   # копия старше — жёлтая строка: �
 VERIFY_MARK = ".last-verify.json"   # отметка последней репетиции рядом с архивами: status показывает, когда копия «восстановилась бы»
 
 
-def _verify_mark(out_dir, verdict, name, line):
+FULL_MARK = ".last-full-verify.json"   # отметка последней удачной ПОЛНОЙ репетиции (с записью во временный дом)
+FULL_SIGN = "записано во временный дом"   # признак в первой строке вердикта: запись была, на диске сошлось
+FULL_MAX_DAYS = 8   # полная репетиция раз в неделю (ночной таймер, вс); старше — она молча пропала: машина спала или run упал
+
+
+def _verify_mark(out_dir, verdict, name, line, mark=None):
     """Отметка рядом с архивами (0600): когда, какой вердикт, какая копия. status читает её; нет отметки — репетиции не было."""
     try:
         os.makedirs(out_dir, mode=0o700, exist_ok=True)
-        p = os.path.join(out_dir, VERIFY_MARK)
+        p = os.path.join(out_dir, mark or VERIFY_MARK)
         with open(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             json.dump({"t": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"), "verdict": verdict,
                        "archive": name, "line": line[:300]}, f, ensure_ascii=False)
@@ -670,6 +676,21 @@ def _verify_status_line(out_dir, latest=None):
         return "🟡 Последняя копия %s ещё не репетирована; последняя репетиция — по %s, %s (%s). Запустить: backup.py verify" % (latest, name, t.strftime("%d.%m %H:%M"), word)
     other = " · это не последняя копия (%s не репетирована)" % latest if latest and name != latest else ""
     return "%s Последняя репетиция %s: копия %s %s (%s)%s%s" % (mark, t.strftime("%d.%m %H:%M"), name, word, m.get("line", "")[:80], stale, other)
+
+
+def _full_status_line(out_dir, now=None):
+    """Строка для status: когда последний раз копия была по-настоящему записана во временный дом и сошлась.
+    Проба без записи идёт каждую ночь и зелёная — а полная может молча не состояться неделями; старше FULL_MAX_DAYS — красная."""
+    try:
+        m = json.load(open(os.path.join(out_dir, FULL_MARK), encoding="utf-8"))
+        t = datetime.fromisoformat(m["t"])
+        days = ((now or datetime.now(timezone.utc)) - t.astimezone(timezone.utc)).total_seconds() / 86400.0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return "⚪ Полной репетиции (с записью во временный дом) ещё не было: backup.py verify --write — ночной таймер делает её по воскресеньям"
+    when = t.strftime("%d.%m %H:%M"); name = str(m.get("archive") or "—")[:120]
+    if days < 0 or days > FULL_MAX_DAYS:
+        return "🔴 Полной репетиции не было %d сут. (последняя %s, копия %s) — недельная не состоялась. Запустить: backup.py verify --write" % (max(0, int(days)), when, name)
+    return "🟢 Последняя полная репетиция %s: копия %s записана во временный дом и сошлась" % (when, name)
 
 
 def write_today(write_on, today=None):
@@ -697,6 +718,8 @@ def cmd_verify(out_dir, file=None, key=None, write=False):
     verdict = "green" if first.startswith("🟢") else "yellow" if first.startswith("🟡") else "red"
     name = os.path.basename(os.path.expanduser(file)) if file else (first.split("копия ", 1)[1].split(" ", 1)[0] if "копия " in first else "")
     _verify_mark(out_dir, verdict, name, first)
+    if rc == 0 and verdict in ("green", "yellow") and FULL_SIGN in first:      # настоящая запись состоялась и сошлась
+        _verify_mark(out_dir, verdict, name, first, FULL_MARK)
     return rc
 
 

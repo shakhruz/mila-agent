@@ -110,6 +110,34 @@ sys.path.insert(0, H); import backup as _B, datetime as _D
 check("write_today: без флага — нет; каждый день недели совпадает только со своим номером", not _B.write_today(None) and not _B.write_today(0)
       and all(_B.write_today(n, _D.date(2026, 12, 7) + _D.timedelta(days=i)) == (n == i + 1) for n in range(1, 8) for i in range(7)))
 check("--write-on: временный дом убран и после недельной репетиции", snapshot(TMP) == before_tmp, snapshot(TMP))
+# 1д. отметка последней удачной ПОЛНОЙ репетиции: status показывает её дату; старше 8 суток — красная (недельная молча пропала)
+import datetime as _dt
+OUTF = os.path.join(A, "copies-full"); bk(A, "run", "--out", OUTF); FM = os.path.join(OUTF, ".last-full-verify.json")
+bk(A, "verify", "--out", OUTF); r = bk(A, "status", "--out", OUTF)
+check("полная: после пробы без записи отметки нет, status — ⚪ «полной репетиции ещё не было»", not os.path.exists(FM) and "⚪ Полной репетиции" in r.stdout and "ещё не было" in r.stdout and "🟢 Последняя репетиция" in r.stdout, r.stdout[-500:])
+r = bk(A, "verify", "--out", OUTF, "--write", MILA_BACKUP_MIN_FREE_MB=str(10 ** 9))
+check("полная: места нет → запись не состоялась (🟡 проба) → отметки полной нет", first(r).startswith("🟡") and not os.path.exists(FM), r.stdout)
+r = bk(A, "verify", "--out", OUTF, "--write"); fm = json.load(open(FM)) if os.path.exists(FM) else {}
+arch = sorted(glob.glob(os.path.join(OUTF, "mila-*.tar.gz*")))[-1]
+check("полная: удачная запись → отметка 0600 с временем и именем копии", r.returncode == 0 and oct(os.stat(FM).st_mode & 0o777) == "0o600" and fm.get("archive") == os.path.basename(arch) and "t" in fm, fm)
+r = bk(A, "status", "--out", OUTF)
+check("полная: status — 🟢 «Последняя полная репетиция …: копия … записана во временный дом и сошлась»", "🟢 Последняя полная репетиция" in r.stdout and os.path.basename(arch) in r.stdout.split("полная репетиция", 1)[1] and "сошлась" in r.stdout, r.stdout[-500:])
+def sdvig(sutok):
+    m = json.load(open(FM)); m["t"] = (_dt.datetime.now(_dt.timezone.utc).astimezone() - _dt.timedelta(days=sutok)).isoformat(timespec="seconds"); json.dump(m, open(FM, "w"), ensure_ascii=False)
+    return bk(A, "status", "--out", OUTF).stdout
+check("полная: 7,9 суток назад — ещё зелёная", "🟢 Последняя полная репетиция" in sdvig(7.9))
+o = sdvig(8.1)
+check("полная: 8,1 суток назад — 🔴 «не было 8 сут.» и подсказка verify --write", "🔴 Полной репетиции не было 8 сут." in o and "verify --write" in o and "🟢 Последняя полная" not in o, o[-400:])
+check("полная: 30 суток — 🔴 с числом суток", "🔴 Полной репетиции не было 30 сут." in sdvig(30))
+check("полная: время из будущего — 🔴, не зелёная", "🔴 Полной репетиции" in sdvig(-2))
+t_staroe = json.load(open(FM))["t"]; bk(A, "verify", "--out", OUTF)
+check("полная: проба без записи отметку полной не трогает (красная остаётся красной)", json.load(open(FM))["t"] == t_staroe and "🔴 Полной репетиции" in bk(A, "status", "--out", OUTF).stdout)
+open(arch, "wb").write(b"ne arhiv"); r = bk(A, "verify", "--out", OUTF, "--write")
+check("полная: порченая копия с --write → 🔴, отметка полной не обновлена", r.returncode != 0 and first(r).startswith("🔴") and json.load(open(FM))["t"] == t_staroe, r.stdout)
+open(FM, "w").write("{не json"); o = bk(A, "status", "--out", OUTF).stdout
+check("полная: битая отметка — ⚪ «ещё не было», status не падает", "⚪ Полной репетиции" in o)
+json.dump({"t": 5, "archive": "x"}, open(FM, "w")); o = bk(A, "status", "--out", OUTF).stdout
+check("полная: отметка с не-датой — ⚪, status не падает", "⚪ Полной репетиции" in o, o[-300:])
 # 2. последняя — по времени, не по имени
 old = os.path.join(OUT, "mila-aaa-00000000-000000.tar.gz"); shutil.copy(PLAIN, old); os.utime(old, (time.time() - 40 * 3600,) * 2)
 r = bk(A, "verify", "--out", OUT)
