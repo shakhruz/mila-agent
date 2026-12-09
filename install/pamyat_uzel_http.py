@@ -5,7 +5,7 @@
     python3 pamyat_uzel_http.py serve <файл узла.db> [--host 127.0.0.1] [--port 8794] [--trust-proxy]
   --trust-proxy — сервер стоит за своим обратным прокси на этой же машине: адрес для заслона берётся из X-Real-IP
   (иначе все запросы «с 127.0.0.1», и чужой перебор закрыл бы вход всем).
-  POST /v1/pamyat/push   тело {"events": [...]}            → {"accepted": [...]}       события устройства узлу
+  POST /v1/pamyat/push   тело {"events": [...]}            → {"accepted": [...], "rejected": [{"id", "otkaz"}]}   события устройства узлу
   GET  /v1/pamyat/pull?after=<seq>                          → {"events": [...], "cursor": N}
   Кто пришёл — заголовки X-Mila-Device: <имя> и Authorization: Bearer <ключ устройства>. Роль и отзыв — из реестра узла (Uzel).
   Неверный ключ, неизвестное или отозванное устройство — один и тот же ответ 401, без подробностей. Много неверных ключей с одного
@@ -137,7 +137,8 @@ def handler(uzel, zaslon=None, log=None, trust_proxy=False):
                     raise ValueError
             except (ValueError, KeyError, TypeError, UnicodeDecodeError):
                 return self._out(400, {"error": "json"}, dev)
-            return self._out(200, {"accepted": uzel.accept(dev, evs)}, dev)
+            acc, rej = uzel.accept2(dev, evs)
+            return self._out(200, {"accepted": acc, "rejected": rej}, dev)
 
         def do_GET(self): self._go("GET")
         def do_POST(self): self._go("POST")
@@ -185,11 +186,15 @@ class UzelHTTP:
             return None                                  # нет связи, отказ, мусор — «ничего не пришло»: повторим следующим кругом
 
     def accept(self, device, events):
+        return self.accept2(device, events)[0]
+
+    def accept2(self, device, events):
+        """→ (принятые, отклонённые узлом явно). Нет связи или мусор — ([], [])."""
         if device != self.device or not events:
-            return []
+            return [], []
         d = self._zapros(PUSH, json.dumps({"events": list(events)}, ensure_ascii=False).encode("utf-8"))
-        a = d.get("accepted") if d else None
-        return a if isinstance(a, list) else []
+        a = d.get("accepted") if d else None; r = d.get("rejected") if d else None
+        return (a if isinstance(a, list) else []), ([x for x in r if isinstance(x, dict)] if isinstance(r, list) else [])
 
     def pull(self, device, after=0, role=None):
         if device != self.device:

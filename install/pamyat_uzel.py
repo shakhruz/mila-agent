@@ -122,15 +122,21 @@ class Uzel:
 
     def accept(self, device, events):
         """Принять события устройства. → принятые (и уже бывшие его же) события с seq, в порядке присылки."""
-        out = []
+        return self.accept2(device, events)[0]
+
+    def accept2(self, device, events):
+        """То же, плюс явные отказы: → (принятые, отклонённые). Отклонённое — [{"id": …, "otkaz": "chuzhaya"}]: «забыть» от
+        сотрудника команды по карточке, которую писал не только он. Устройство по такому ответу возвращает карточку себе и
+        больше это событие не шлёт. Негодные события (без источника, от чужого имени…) по-прежнему просто не принимаются."""
+        out = []; otkazy = []
         if not isinstance(events, (list, tuple)):
-            return out
+            return out, otkazy
         db = self._db()
         try:
             db.execute("BEGIN IMMEDIATE")                  # один приём — одна запись: номера seq подряд и без гонок
             role = self._role(db, device)
             if role is None:
-                db.execute("ROLLBACK"); return out
+                db.execute("ROLLBACK"); return out, otkazy
             for e in list(events)[:MAX_PUSH]:
                 if not valid_v2(e) or e["vis"] == "local-only" or e["device"] != device:
                     continue                               # без источника, local-only, от чужого имени — не принимаем
@@ -138,6 +144,7 @@ class Uzel:
                     continue                               # сотрудник команды личное владельца не пишет
                 if role == "team" and e["kind"] == "forget" and db.execute(
                         "SELECT 1 FROM events WHERE key = ? AND kind = 'card' AND device <> ? LIMIT 1", (e["key"], device)).fetchone():
+                    otkazy.append({"id": e["id"], "otkaz": "chuzhaya"})
                     continue                               # «забыть» необратимо: карточку, которую писал не только он, сотрудник забыть не может
                 was = db.execute("SELECT * FROM events WHERE id = ?", (e["id"],)).fetchone()
                 if was is not None:
@@ -159,7 +166,7 @@ class Uzel:
             raise
         finally:
             db.close()
-        return out
+        return out, otkazy
 
     def pull(self, device, after=0, role=None):
         """События после курсора, видимые устройству по ЕГО роли из реестра (аргумент role не читается), и новый курсор."""

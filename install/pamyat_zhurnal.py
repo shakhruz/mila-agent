@@ -333,6 +333,26 @@ class Device:
                 e["seq"] = by[e["id"]]["seq"]
         s["sent"] = sorted(set(s["sent"]) | set(by)); _write(self.jpath, evs); _save(self.spath, s)
 
+    def otkloneno(self, rejected):
+        """Узел явно отклонил наше «забыть» (карточку писал не только этот сотрудник). Событие не было принято — убираем его
+        из журнала и больше не шлём. Свои прежние версии карточки здесь уже стёрты (забыли сразу), поэтому убираем из журнала
+        все события этой карточки и отводим курсор назад: следующий же приём вернёт их с узла с текстом, проекция — файл.
+        → имена возвращаемых карточек."""
+        ids = {r.get("id") for r in rejected or () if isinstance(r, dict) and r.get("otkaz") == "chuzhaya"}
+        evs = self.events()
+        keys = {e["key"] for e in evs if e["id"] in ids and e["kind"] == "forget" and e["device"] == self.id and not isinstance(e.get("seq"), int)}
+        if not keys:
+            return []
+        seqs = [e["seq"] for e in evs if e["key"] in keys and isinstance(e.get("seq"), int)]
+        _write(self.jpath, [e for e in evs if e["key"] not in keys])
+        s = self.state()
+        if seqs:
+            s["cursor"] = min(s["cursor"], min(seqs) - 1)
+        for k in keys:
+            s["files"].pop(k, None); s["stat"].pop(k, None); s.get("blok", {}).pop(k, None)
+        _save(self.spath, s)
+        return sorted(keys)
+
     def merge(self, remote, cursor=None):
         evs = self.events(); have = {e["id"] for e in evs}; n = 0
         for r in remote:
@@ -467,12 +487,17 @@ class Device:
     def sync(self, hub, role="owner"):
         """Один круг обмена: файлы → события → узлу; с узла → события → файлы. Возвращает счёт."""
         self.scan()
-        acc = hub.accept(self.id, self.to_send())
+        if hasattr(hub, "accept2"):                           # узел с явными отказами (SQLite, сеть); узел-папка их не даёт
+            acc, rej = hub.accept2(self.id, self.to_send())
+        else:
+            acc, rej = hub.accept(self.id, self.to_send()), []
         self.mark_sent(acc)
+        vozvrat = self.otkloneno(rej)
         got, cur = hub.pull(self.id, self.state()["cursor"], role)
         before = self.state()["cursor"]
         n = self.merge(got, cur)
-        return {"sent": len(acc), "received": n, "news": self.news(before), **self.project()}
+        news = self.news(before) + ["↩ %s · общую карточку забывает её владелец — карточка возвращена" % k for k in vozvrat]
+        return {"sent": len(acc), "received": n, "rejected": vozvrat, "news": news, **self.project()}
 
 
 class Hub:

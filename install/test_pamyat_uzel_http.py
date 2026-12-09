@@ -72,6 +72,16 @@ zh = "\n".join(LOG)
 check("   журнал сервера: метод, путь без параметров, код, устройство — ни ключей, ни текстов, ни параметров", "POST /v1/pamyat/push 200 mac" in zh and "GET /v1/pamyat/pull 401 -" in zh
       and all(k not in zh for k in (k_mac, k_srv, k_team)) and "личное" not in zh and "after=" not in zh and "общее" not in zh, zh[-400:])
 
+# явный отказ узла — в ответе push
+u.add_device("sotr2", "team"); k_t2 = u.add_device("server2", "owner")
+obshch = ev("server2", "obshchaya-po-seti.md", "общая", vis="team"); raw(URL, "POST", W.PUSH, "server2", k_t2, json.dumps({"events": [obshch]}))
+fz = ev("sotr", "obshchaya-po-seti.md", "", vis="team", kind="forget"); sv = ev("sotr", "svoya-po-seti.md", "своя", vis="team")
+st, d = raw(URL, "POST", W.PUSH, "sotr", k_team, json.dumps({"events": [fz, sv]}))
+check("   push: отказ узла назван в ответе явно — rejected с id и причиной; принятое — в accepted", st == 200 and [x["id"] for x in d["accepted"]] == [sv["id"]] and d["rejected"] == [{"id": fz["id"], "otkaz": "chuzhaya"}], d)
+ct = W.UzelHTTP(URL, "sotr", k_team); fz2 = ev("sotr", "obshchaya-po-seti.md", "", vis="team", kind="forget")
+check("   клиент: accept2 отдаёт (принятые, отклонённые); accept — только принятые; под чужим именем и без связи — пусто", ct.accept2("sotr", [fz2]) == ([], [{"id": fz2["id"], "otkaz": "chuzhaya"}]) and ct.accept("sotr", [fz2]) == []
+      and ct.accept2("mac", [fz2]) == ([], []) and W.UzelHTTP("http://127.0.0.1:1", "sotr", k_team, timeout=2).accept2("sotr", [fz2]) == ([], []))
+
 # ── 3. заслон от перебора ключа ──
 u3 = U.Uzel(os.path.join(T, "u3.db"), now); k3 = u3.add_device("mac", "owner"); t = [0.0]
 z = W.Zaslon(limit=3, window=60, now=lambda: t[0]); _, URL3 = podnyat(u3, zaslon=z)
@@ -158,6 +168,8 @@ check("5. карточка доходит с устройства на устр�
 check("   local-only по сети не уходит; сотрудник видит только командное", rd(srvd, "dnevnik.md") is None and "отчёт по пятницам" in (rd(sotr, "komanda.md") or "") and rd(sotr, "klient.md") is None)
 mac.forget("klient.md"); mac.sync(hm); srvd.sync(hs)
 check("   «забыть» по сети исполняется на втором устройстве", rd(srvd, "klient.md") is None)
+sotr.forget("komanda.md"); rz = sotr.sync(ht); mac.sync(hm)
+check("   по сети: сотрудник сказал «забыть» общей карточке владельца — отказ дошёл, карточка у него вернулась, у владельца цела", rz["rejected"] == ["komanda.md"] and "отчёт по пятницам" in (rd(sotr, "komanda.md") or "") and "отчёт по пятницам" in (rd(mac, "komanda.md") or "") and sotr.to_send() == [], rz)
 u5.revoke("server"); put(mac, "novoe.md", card("после отзыва")); mac.sync(hm); r = srvd.sync(hs)
 check("   отозванное устройство по сети ничего не получает и не сдаёт", rd(srvd, "novoe.md") is None and r["sent"] == 0 and r["received"] == 0, r)
 r = mac.sync(W.UzelHTTP("http://127.0.0.1:1", "mac", km, timeout=2))
