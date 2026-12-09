@@ -514,7 +514,7 @@ class Hub:
 
 
 # ── Команда дома (этап 1: журнал в ядре + проекция, без сети; узел — папка) ──────────────────────────────────────────
-# mila memory status|scan|project|forget <карточка>|vis <карточка> <local-only|personal|team>|sync [папка узла]
+# mila memory status|scan|project|forget <карточка>|vis <карточка> <local-only|personal|team>|sync [папка узла]|find <слова>
 # Журнал устройства: $MILA_PAMYAT_DIR или ~/.local/state/mila/pamyat/<устройство>/ (journal.jsonl + state.json, 600).
 # Память: $MILA_MEMORY_DIR или ~/.claude/projects/<-путь-к-work->/memory. Устройство: $MILA_DEVICE_ID или имя машины.
 # Видимость новой карточки по умолчанию — personal (устройства владельца); local-only и team — карточкой через `vis`;
@@ -573,7 +573,13 @@ def main(argv=None):
         if not hub_dir: print("sync: нужна папка узла (аргумент или MILA_PAMYAT_HUB); сеть — этап 2", file=sys.stderr); return 2
         r = d.sync(Hub(os.path.expanduser(hub_dir)), os.environ.get("MILA_PAMYAT_ROLE") or "owner")
         print(json.dumps({"device": d.id, "sync": r}, ensure_ascii=False)); return 0
-    print("pamyat_zhurnal.py status|scan|project|forget <карточка>|vis <карточка> <видимость>|migrate <ГГГГ-ММ-ДД> --yes|sync [папка узла]", file=sys.stderr); return 2
+    if cmd == "find":
+        if len(a) < 2 or not " ".join(a[1:]).strip(): print("find: нужны слова — что искать в памяти", file=sys.stderr); return 2
+        import pamyat_poisk                                  # рядом с этим файлом; только для этой команды
+        d.scan()                                             # сначала свежие правки файлов — в журнал: ищем по тому, что есть сейчас
+        r = pamyat_poisk.naiti(d.events(), " ".join(a[1:]), 10, "owner")
+        print(json.dumps({"device": d.id, "query": pamyat_poisk.slova(" ".join(a[1:])), "found": r}, ensure_ascii=False)); return 0
+    print("pamyat_zhurnal.py status|scan|project|forget <карточка>|vis <карточка> <видимость>|migrate <ГГГГ-ММ-ДД> --yes|sync [папка узла]|find <слова>", file=sys.stderr); return 2
 
 
 if __name__ == "__main__":
