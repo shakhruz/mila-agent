@@ -220,6 +220,8 @@ dx = dev("sotr-x", "team"); put(dx, "a.md", card("а")); dx.scan(); ea = [e for 
 check("   отказ «pravka» устройство принимает только по своей неотданной карточке: чужой id и мусор журнал не трогают", dx.otklonena_pravka([{"id": "e" + "0" * 32, "otkaz": "pravka"}, {"id": ea["id"], "otkaz": "chuzhaya"}, "x", None]) == [] and len(dx.events()) == n_do and dx.otklonena_pravka(None) == [])
 pust = ev("sotr", "obshch.md", "", vis="team"); probel = ev("sotr", "obshch.md", "  \n ", vis="team"); pm = ev("mac", "obshch.md", "", vis="team")
 check("   узел сам не принимает карточку с пустым текстом — ни от сотрудника, ни от владельца; в отказы она не идёт", u7.accept2("sotr", [pust, probel]) == ([], []) and u7.accept2("mac", [pm]) == ([], []) and all(x["text"].strip() for x in rows(u7) if x["kind"] == "card"))
+shapka = "---\nsource: owner\n---\n"
+check("   одна шапка без содержания (и шапка с пробелами) — тоже пустая карточка: узел не принимает её и от владельца", u7.accept2("mac", [ev("mac", "obshch.md", shapka, vis="team"), ev("mac", "obshch.md", shapka + "  \n", vis="team")]) == ([], []) and u7.accept2("mac", [ev("mac", "obshch.md", shapka + "текст", vis="team")])[0] != [])
 check("   настоящее «забыть» владельца по-прежнему стирает тексты (это не «пустая карточка»)", len(u7.accept("mac", [ev("mac", "obshch.md", "", vis="team", kind="forget")])) == 1 and all(x["text"] == "" for x in rows(u7) if x["key"] == "obshch.md"))
 hp = P.Hub(os.path.join(T, "papka-otkaz")); dp = dev("sotr", "team"); put(dp, "a.md", card("текст")); rp = dp.sync(hp)
 check("   узел-папка (без явных отказов) работает как раньше: поле rejected пустое", rp["rejected"] == [] and rp["sent"] == 1)

@@ -75,6 +75,11 @@ def norm_source(v):
     return "%s: %s" % (kind, det)
 
 
+def pusto_telo(text):
+    """Карточка без содержания: пусто, одни пробелы или одна шапка. Такая — не правка: текст убирает только «забыть»."""
+    return not _HEAD_RX.sub("", text or "", count=1).strip()
+
+
 def card_source(text):
     """Источник из шапки карточки (поле source: между строками ---) или None."""
     m = _HEAD_RX.match(text or "")
@@ -272,6 +277,7 @@ class Device:
         """Файлы → события. Возвращает новые события."""
         evs = self.events(); s = self.state(); last = self._last(evs); new = []
         shas = self._shas(s); nosrc = {k for k in s["nosrc"] if k in shas and s["files"].get(k) != shas[k]}
+        pusto = {k for k in s.get("pusto") or [] if k in shas and s["files"].get(k) != shas[k]}
         for key, h in shas.items():
             if s["files"].get(key) == h:
                 continue
@@ -279,16 +285,22 @@ class Device:
                 text = bez_bloka(open(os.path.join(self.mem, key), encoding="utf-8").read())
             except (OSError, UnicodeDecodeError):
                 continue
+            prev = last.get(key)
+            if pusto_telo(text):                # файл очищен (пусто или одна шапка): это не правка и не «забыть» — события нет,
+                nosrc.discard(key)              # перенос источника в такой файл не пишется; была карточка — status скажет
+                if prev and prev["kind"] == "card":
+                    pusto.add(key)
+                continue
+            pusto.discard(key)
             src = card_source(text)
             if src is None:                     # без источника запись не принимается: карточка остаётся файлом и названа в status
                 nosrc.add(key); continue
-            prev = last.get(key)
             e = {"v": 2, "id": "e" + uuid.uuid4().hex, "ts": self.now(), "device": self.id, "vis": s["vis"].get(key, prev["vis"] if prev and prev["kind"] == "card" else self.default_vis),
                  "kind": "card", "key": key, "text": text[:MAX_TEXT], "source": src}
             if prev:
                 e["supersedes"] = prev["id"]
             new.append(e); s["files"][key] = sha(text); nosrc.discard(key)
-        s["nosrc"] = sorted(nosrc)
+        s["nosrc"] = sorted(nosrc); s["pusto"] = sorted(pusto)
         if new:
             _write(self.jpath, evs + new)
         _save(self.spath, s)
@@ -314,7 +326,7 @@ class Device:
         for e in self.events():
             if e["device"] != self.id or e["vis"] == "local-only" or e["id"] in sent or e.get("v") != 2:
                 continue                    # события v1 (без источника) не уходят — до команды переноса
-            if e["kind"] == "card" and not e["text"]:
+            if e["kind"] == "card" and pusto_telo(e["text"]):
                 continue                    # версия, стёртая своим же «забыть» до обмена: пустую карточку узлу не шлём —
                                             # иначе у остальных последней версией общей карточки стал бы пустой текст
             kind = secret_kind(e.get("text", "")) if e["kind"] == "card" else None
@@ -617,6 +629,9 @@ def main(argv=None):
         if out["no_source"]:
             out["no_source_note"] = "без источника (в журнал не входят, остаются файлами): %s%s — поле source: в шапке карточки или команда migrate" % (
                 ", ".join(st["nosrc"][:5]), " и ещё %d" % (out["no_source"] - 5) if out["no_source"] > 5 else "")
+        if st.get("pusto"):
+            out["empty"] = len(st["pusto"])
+            out["empty_note"] = "пустая карточка не отправлена: %s — у остальных остался прежний текст; хотели убрать — скажите «забыть» (mila memory forget <карточка>)" % ", ".join(st["pusto"][:5])
         if out["held"]:
             out["held_note"] = "не отдано: %d (секрет) — карточки переведены в local-only: %s" % (out["held"], ", ".join("%s (%s)" % kv for kv in sorted(st["held"].items())[:5]))
         print(json.dumps(out, ensure_ascii=False)); return 0

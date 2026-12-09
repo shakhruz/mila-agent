@@ -42,7 +42,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pamyat_zhurnal import ID_RX, valid_v2  # noqa: E402
+from pamyat_zhurnal import ID_RX, pusto_telo, valid_v2  # noqa: E402
 
 ROLES = ("owner", "team")
 POLYA = ("v", "id", "ts", "device", "vis", "kind", "key", "text", "source", "supersedes", "ref")
@@ -144,7 +144,7 @@ class Uzel:
             for e in list(events)[:MAX_PUSH]:
                 if not valid_v2(e) or e["vis"] == "local-only" or e["device"] != device:
                     continue                               # без источника, local-only, от чужого имени — не принимаем
-                if e["kind"] == "card" and not e["text"].strip():
+                if e["kind"] == "card" and pusto_telo(e["text"]):
                     continue                               # пустая карточка — не правка: текст стирает только «забыть», и не всякому
                 if role == "team" and e["vis"] != "team":
                     continue                               # сотрудник команды личное владельца не пишет
