@@ -2,7 +2,7 @@
 """pamyat_uzel_http.py — «Единая память», этап 2, шаг 2, часть 2: сетевой вход /v1 узла памяти и клиент для устройства.
 
 Сервер (рядом с серверной Милой личности; слушает 127.0.0.1 — наружу его выводит обратный прокси с TLS):
-    python3 pamyat_uzel_http.py serve <файл узла.db> [--host 127.0.0.1] [--port 8791] [--trust-proxy]
+    python3 pamyat_uzel_http.py serve <файл узла.db> [--host 127.0.0.1] [--port 8794] [--trust-proxy]
   --trust-proxy — сервер стоит за своим обратным прокси на этой же машине: адрес для заслона берётся из X-Real-IP
   (иначе все запросы «с 127.0.0.1», и чужой перебор закрыл бы вход всем).
   POST /v1/pamyat/push   тело {"events": [...]}            → {"accepted": [...]}       события устройства узлу
@@ -31,6 +31,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pamyat_uzel import Uzel  # noqa: E402
 from pamyat_zhurnal import ID_RX  # noqa: E402
 
+PORT = 8794                      # свой порт по умолчанию: соседние заняты другими службами этого же сервера
+READ_TIMEOUT = 30                # секунд на чтение запроса: медленный клиент не держит поток сервера вечно
+MAX_ADDRS = 10000                # адресов в памяти заслона
 MAX_BODY = 8 * 1024 * 1024       # тело push и ответ pull — не больше
 BAD_MAX, BAD_WINDOW = 10, 60.0   # неверных ключей с одного адреса за окно (с), дальше — 429 до конца окна
 PUSH, PULL = "/v1/pamyat/push", "/v1/pamyat/pull"
@@ -51,9 +54,14 @@ class Zaslon:
 
     def miss(self, addr):
         with self.lock:
-            if len(self.bad) > 10000:                    # память заслона не растёт без предела
-                self.bad.clear()
-            self.bad.setdefault(addr, []).append(self.now())
+            t = self.now()
+            if len(self.bad) >= MAX_ADDRS and addr not in self.bad:   # память заслона не растёт без предела — но и не сбрасывается разом:
+                for a in [a for a, b in self.bad.items() if t - b[-1] >= self.window]:
+                    del self.bad[a]                      # сначала уходят адреса, чьё окно истекло;
+                if len(self.bad) >= MAX_ADDRS:           # мало — уходят те, у кого меньше всего промахов (закрытые 429 остаются закрытыми)
+                    for a in sorted(self.bad, key=lambda a: (len(self.bad[a]), self.bad[a][-1]))[:max(1, MAX_ADDRS // 10)]:
+                        del self.bad[a]
+            self.bad.setdefault(addr, []).append(t)
 
 
 def _adres(client_ip, headers, trust_proxy):
@@ -74,6 +82,7 @@ def handler(uzel, zaslon=None, log=None, trust_proxy=False):
 
     class H(BaseHTTPRequestHandler):
         server_version = "mila-pamyat"; sys_version = ""; protocol_version = "HTTP/1.1"
+        timeout = READ_TIMEOUT                           # сокет соединения: чтение дольше — соединение закрывается
 
         def log_message(self, *a):                       # свой журнал: без параметров, ключей и тел
             pass
@@ -138,7 +147,7 @@ def handler(uzel, zaslon=None, log=None, trust_proxy=False):
     return H
 
 
-def serve(path, host="127.0.0.1", port=8791, trust_proxy=False):
+def serve(path, host="127.0.0.1", port=PORT, trust_proxy=False):
     srv = ThreadingHTTPServer((host, port), handler(Uzel(path), trust_proxy=trust_proxy))
     srv.daemon_threads = True
     return srv
@@ -196,7 +205,7 @@ def main(argv=None):
     if len(a) < 2 or a[0] != "serve":
         print(__doc__); return 2
     opt = lambda k, d: a[a.index(k) + 1] if k in a and a.index(k) + 1 < len(a) else d
-    srv = serve(os.path.expanduser(a[1]), opt("--host", "127.0.0.1"), int(opt("--port", "8791")), "--trust-proxy" in a)
+    srv = serve(os.path.expanduser(a[1]), opt("--host", "127.0.0.1"), int(opt("--port", str(PORT))), "--trust-proxy" in a)
     sys.stderr.write("узел памяти: слушаю %s:%d\n" % srv.server_address[:2])
     try:
         srv.serve_forever()

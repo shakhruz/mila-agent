@@ -82,6 +82,23 @@ t[0] = 61
 check("   окно прошло — верный ключ снова работает", raw(URL3, "GET", W.PULL, "mac", k3)[0] == 200)
 zz = W.Zaslon(limit=2, window=10, now=lambda: t[0]); zz.miss("a"); zz.miss("a"); zz.miss("b")
 check("   счёт — по адресам отдельно", zz.closed("a") and not zz.closed("b"))
+old_cap = W.MAX_ADDRS; W.MAX_ADDRS = 20; zc = W.Zaslon(limit=2, window=60, now=lambda: t[0]); t[0] = 100
+zc.miss("zakryt"); zc.miss("zakryt"); [zc.miss("staryj-%d" % i) for i in range(10)]
+t[0] = 170; zc.miss("zakryt"); zc.miss("zakryt"); [zc.miss("svezhij-%d" % i) for i in range(9)]            # 20 адресов: 10 с истёкшим окном
+zc.miss("novyj")
+check("   память заслона полна: уходят адреса с истёкшим окном, закрытый остаётся закрытым, новый считается", zc.closed("zakryt") and len(zc.bad) <= 20 and "staryj-0" not in zc.bad and "svezhij-0" in zc.bad and "novyj" in zc.bad, sorted(zc.bad)[:6])
+[zc.miss("potok-%d" % i) for i in range(200)]
+check("   поток новых адресов (перебор с множества адресов) не сбрасывает счёт тому, кто уже под 429; память в пределе", zc.closed("zakryt") and len(zc.bad) <= 20, len(zc.bad))
+W.MAX_ADDRS = old_cap
+check("   порт по умолчанию — свой, не занятый соседней службой; чтение запроса с пределом времени", W.PORT == 8794 and W.serve.__defaults__[1] == W.PORT and W.READ_TIMEOUT == 30)
+import socket, time as _tm
+old_rt = W.READ_TIMEOUT; W.READ_TIMEOUT = 1; um = U.Uzel(os.path.join(T, "um.db"), now); _, URLM = podnyat(um); W.READ_TIMEOUT = old_rt
+sk = socket.create_connection(("127.0.0.1", int(URLM.rsplit(":", 1)[1])), timeout=10); sk.sendall(b"POST /v1/pamyat/push HTTP/1.1\r\nHost: x\r\n")   # заголовки не дописаны
+t0 = _tm.time(); sk.settimeout(8)
+try: ostalos = sk.recv(100)
+except socket.timeout: ostalos = None
+check("   медленный клиент: запрос не дописан — сервер сам закрывает соединение по пределу времени", ostalos == b"" and _tm.time() - t0 < 6, (ostalos, _tm.time() - t0))
+sk.close()
 hd = lambda v: {"X-Real-IP": v}
 check("   за своим прокси: адрес из X-Real-IP — только при --trust-proxy и только с этой машины", W._adres("127.0.0.1", hd("203.0.113.7"), True) == "203.0.113.7"
       and W._adres("127.0.0.1", hd("203.0.113.7"), False) == "127.0.0.1" and W._adres("198.51.100.9", hd("203.0.113.7"), True) == "198.51.100.9")
