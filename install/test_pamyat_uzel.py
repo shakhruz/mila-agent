@@ -164,4 +164,31 @@ th = [threading.Thread(target=lej, args=(d,)) for d in ("mac-ivan", "server-ivan
 seqs = [x["seq"] for x in rows(u)]
 check("7. два устройства сдают одновременно: 80 событий, номера 1..80 без повторов", seqs == list(range(1, 81)), (len(seqs), seqs[:5]))
 
+# ── 8. команды владельца ──
+import subprocess
+UZ = os.path.join(tempfile.mkdtemp(dir=T), "uzel.db"); KD = tempfile.mkdtemp(dir=T)
+def cmd(*a): return subprocess.run([sys.executable, os.path.join(H, "pamyat_uzel.py"), UZ, *a], capture_output=True, text=True)
+r = cmd("devices")
+check("8. список до создания узла: «узла нет», файл не создан", r.returncode == 2 and "узла нет" in r.stdout and not os.path.exists(UZ))
+kf = os.path.join(KD, "mac.key"); r = cmd("add", "mac-ivan", "owner", "--key-file", kf)
+klyuch = open(kf).read().strip() if os.path.exists(kf) else ""
+check("   add: устройство заведено, ключ в новом файле 0600, на экране ключа нет", r.returncode == 0 and len(klyuch) >= 40 and stat.S_IMODE(os.stat(kf).st_mode) == 0o600 and klyuch not in r.stdout + r.stderr and "mac-ivan" in r.stdout, r.stdout + r.stderr)
+check("   ключ из файла — рабочий, роль из реестра", U.Uzel(UZ).auth("mac-ivan", klyuch) == "owner")
+r = cmd("add", "server-ivan", "team", "--key-file", kf)
+check("   файл ключа уже есть — отказ, чужой файл цел, устройство не заведено", r.returncode == 1 and open(kf).read().strip() == klyuch and [d["id"] for d in U.Uzel(UZ).devices()] == ["mac-ivan"], r.stdout)
+os.symlink(os.path.join(KD, "kuda.key"), os.path.join(KD, "ssylka.key")); r = cmd("add", "server-ivan", "team", "--key-file", os.path.join(KD, "ssylka.key"))
+check("   файл ключа — ссылка: отказ, по ссылке не пишем", r.returncode == 1 and not os.path.exists(os.path.join(KD, "kuda.key")))
+kf2 = os.path.join(KD, "dubl.key"); r = cmd("add", "mac-ivan", "team", "--key-file", kf2)
+check("   занятое имя — отказ словами, пустой файл ключа за собой убран", r.returncode == 1 and "уже есть" in r.stdout and not os.path.exists(kf2), r.stdout)
+kf3 = os.path.join(KD, "rol.key"); r = cmd("add", "novoe", "admin", "--key-file", kf3)
+check("   негодная роль — отказ, файла ключа нет", r.returncode == 1 and not os.path.exists(kf3))
+check("   add без --key-file — отказ: ключ на экран не печатается никогда", cmd("add", "novoe", "owner").returncode == 2 and cmd("add", "novoe", "owner", "--print").returncode == 2 and [d["id"] for d in U.Uzel(UZ).devices()] == ["mac-ivan"])
+cmd("add", "sotrudnik-x", "team", "--key-file", os.path.join(KD, "s.key")); r = cmd("devices")
+check("   devices: имена, роли словами, время; ни ключей, ни хешей", r.returncode == 0 and "mac-ivan · владелец" in r.stdout and "sotrudnik-x · команда" in r.stdout and klyuch not in r.stdout and U._sha(klyuch) not in r.stdout and "ОТОЗВАНО" not in r.stdout, r.stdout)
+r = cmd("revoke", "mac-ivan"); r2 = cmd("revoke", "mac-ivan"); r3 = cmd("revoke", "net-takogo")
+check("   revoke: отозвано — код 0; повторно и неизвестное — код 1 словами", r.returncode == 0 and "отозвано: mac-ivan" in r.stdout and r2.returncode == 1 and r3.returncode == 1 and "нет или оно уже отозвано" in r3.stdout)
+check("   после revoke ключ не годится, в списке — ОТОЗВАНО", U.Uzel(UZ).auth("mac-ivan", klyuch) is None and "mac-ivan · владелец" in cmd("devices").stdout and "ОТОЗВАНО" in cmd("devices").stdout.split("\n")[0])
+check("   неизвестная команда и без слов — справка, код 2", cmd("udalit-vse").returncode == 2 and subprocess.run([sys.executable, os.path.join(H, "pamyat_uzel.py")], capture_output=True).returncode == 2)
+check("   revoke несуществующего узла файл не создаёт", subprocess.run([sys.executable, os.path.join(H, "pamyat_uzel.py"), os.path.join(KD, "net.db"), "revoke", "x"], capture_output=True).returncode == 2 and not os.path.exists(os.path.join(KD, "net.db")))
+
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

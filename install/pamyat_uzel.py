@@ -19,6 +19,11 @@ sha256), роль (owner — устройство владельца; team — �
     (карточку сделали личной, потом забыли): у команды не должен остаться старый текст;
   • «забыть» от устройства владельца стирает тексты прежних событий карточки и на узле;
   • повтор события (тот же id) возвращается отправителю с его seq и не создаёт второго; чужой id не раскрывает чужое событие.
+Команды владельца (на машине узла; файл узла — первым словом):
+    pamyat_uzel.py <узел.db> devices                                  список устройств: имя, роль, добавлено, видели, отозвано
+    pamyat_uzel.py <узел.db> add <имя> <owner|team> --key-file <файл> новое устройство; ключ пишется в НОВЫЙ файл 0600 и на экран
+                                                                      не выводится (экран попадает в журналы и переписку)
+    pamyat_uzel.py <узел.db> revoke <имя>                             отозвать: с этой минуты не получает и не сдаёт
 Интерфейс accept/pull/revoke тот же, что у Hub: Device.sync(узел) работает с обоими (аргумент role у pull здесь не читается).
 """
 import hashlib
@@ -167,3 +172,57 @@ class Uzel:
                 return [self._row(r) for r in rows], rows[-1]["seq"]
             top = db.execute("SELECT MAX(seq) AS m FROM events").fetchone()["m"]
             return [self._row(r) for r in rows], max(after, top or 0)
+
+
+# ── команды владельца ──────────────────────────────────────────────────────────────
+def _kogda(t):
+    return time.strftime("%d.%m.%Y %H:%M", time.localtime(t)) if t else "—"
+
+
+def main(argv=None, out=None):
+    a = sys.argv[1:] if argv is None else list(argv)
+    say = out or (lambda line: print(line))
+    if len(a) < 2 or a[1] not in ("devices", "add", "revoke"):
+        say(__doc__); return 2
+    path = os.path.expanduser(a[0])
+    if a[1] != "add" and not os.path.isfile(path):          # список и отзыв несуществующий узел не создают
+        say("узла нет: %s" % path); return 2
+    try:
+        u = Uzel(path)
+    except OSError as e:
+        say("узел не открыт: %s" % e); return 2
+    if a[1] == "devices":
+        d = u.devices()
+        if not d:
+            say("устройств нет"); return 0
+        for x in d:
+            say("%s · %s · добавлено %s · видели %s%s" % (x["id"], "владелец" if x["role"] == "owner" else "команда", _kogda(x["added_at"]), _kogda(x["seen_at"]),
+                                                          " · ОТОЗВАНО %s" % _kogda(x["revoked_at"]) if x["revoked_at"] else ""))
+        return 0
+    if a[1] == "revoke":
+        if len(a) != 3:
+            say("нужно имя устройства: revoke <имя>"); return 2
+        if u.revoke(a[2]):
+            say("отозвано: %s — с этой минуты не получает и не сдаёт" % a[2]); return 0
+        say("не отозвано: устройства «%s» нет или оно уже отозвано" % a[2][:64]); return 1
+    # add <имя> <роль> --key-file <файл>
+    if len(a) != 6 or a[4] != "--key-file":
+        say("нужно: add <имя> <owner|team> --key-file <новый файл для ключа>"); return 2
+    kf = os.path.expanduser(a[5])
+    try:                                                    # сначала место для ключа: файл должен быть НОВЫМ — чужой не перезаписываем
+        fd = os.open(kf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except OSError as e:
+        say("файл ключа не создан (он должен быть новым): %s" % type(e).__name__); return 1
+    try:
+        key = u.add_device(a[2], a[3])
+    except ValueError as e:
+        os.close(fd); os.unlink(kf)
+        say("не добавлено: %s" % e); return 1
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(key + "\n")
+    say("добавлено: %s (%s). Ключ — в файле %s (0600): передайте его на устройство и удалите файл; на узле ключа нет." % (a[2], "владелец" if a[3] == "owner" else "команда", kf))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
