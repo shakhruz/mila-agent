@@ -153,17 +153,54 @@ check("   без списка домов и с пустым аргументом
 # список разрешённых программ службы: главный рубеж — всё, чего в нём нет, отказ
 RZ = ["/usr/bin/podman", "/usr/bin/timeout"]
 def rz(argv, spisok=RZ): return otkaz(D.ne_iz_doma, argv, K, razresheno=spisok) == "iz_doma"
+def rs(argv, spisok): return otkaz(D.ne_iz_doma, argv, K, razresheno=spisok) == "spisok"
 check("   со списком: программа из списка — можно", D.ne_iz_doma(["/usr/bin/podman", "exec", "mila-companion-ivan", "claude", "--version"], K, razresheno=RZ)[0] == "/usr/bin/podman")
 check("   со списком: обёртка и программа за ней — обе должны быть в списке", D.ne_iz_doma(["/usr/bin/timeout", "20", "/usr/bin/podman", "ps"], K, razresheno=RZ)[2] == "/usr/bin/podman" and rz(["/usr/bin/timeout", "20", "/usr/bin/find", "/opt"]) and rz(["/usr/bin/env", "/usr/bin/podman", "ps"]))
 for obhod in (["/usr/bin/awk", "BEGIN{system(\"id\")}"], ["/usr/bin/xargs", "sh"], ["/usr/bin/find", "/opt", "-exec", "sh", ";"], ["/usr/bin/python3", "/opt/svc/run.py"], ["/usr/bin/true"]):
     check("   со списком: программа не из списка службы — отказ: %s" % " ".join(obhod[:2]), rz(obhod) and not otkaz(D.ne_iz_doma, obhod, K))
-check("   пустой список разрешённых — отказ всему (а не «можно всё»)", rz(["/usr/bin/podman", "ps"], []) and rz(["/usr/bin/true"], []) and rz(["/usr/bin/podman", "ps"], ["podman"]))
+check("   пустой список разрешённых — отказ всему (а не «можно всё»)", rz(["/usr/bin/podman", "ps"], []) and rz(["/usr/bin/true"], []))
 os.symlink("/usr/bin/env", os.path.join(T, "podman-ssylka"))
 check("   ссылка на другую программу под «разрешённым» видом — сверяется настоящий путь", rz([os.path.join(T, "podman-ssylka"), "x"], RZ) and not rz([os.path.join(T, "podman-ssylka"), "x"], ["/usr/bin/env"]))
 _cwd = os.getcwd(); os.chdir("/usr/bin")
-try: otn = rz(["/usr/bin/true"], ["true"])
+try: otn = rs(["/usr/bin/true"], ["true"]) and rs(["/usr/bin/podman", "ps"], ["podman"])
 finally: os.chdir(_cwd)
-check("   имя без полного пути в списке разрешённых ничего не разрешает — даже из папки самой программы", otn)
+check("   имя без полного пути в списке разрешённых — список не годится (отказ spisok), даже из папки самой программы", otn)
+# сам список: запись, которую может подменить не только root, делает негодным весь список
+T2 = tempfile.mkdtemp(prefix="domfd-spisok-"); atexit.register(shutil.rmtree, T2, True)
+os.symlink("/usr/bin/awk", os.path.join(T2, "ffmpeg"))
+check("   запись списка — ссылка из чужой папки на другую программу: отказ spisok, и не только этой программе", rs([os.path.join(T2, "ffmpeg"), "x"], [os.path.join(T2, "ffmpeg")]) and rs(["/usr/bin/timeout", "1", "/usr/bin/true"], RZ + [os.path.join(T2, "ffmpeg")]))
+check("   запись списка в доме — отказ spisok", rs(["/usr/bin/true"], ["/usr/bin/true", skr]))
+_lstat = os.lstat
+def lstat_root(p, *a, **kw):                               # папка пробы — «как у root»: проверяем права и ссылки, а не владельца
+    st = _lstat(p, *a, **kw)
+    return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, 0, 0) + tuple(st)[6:10]) if (str(p).startswith(T2) or str(p) == os.path.dirname(T2)) and not str(p).endswith("chuzhoj") else st
+def nad(p): return D._zapis_nadezhna(p, D._korni(K))
+os.chmod(T2, 0o755); horosh = os.path.join(T2, "bin"); os.mkdir(horosh, 0o755); os.chmod(horosh, 0o755); put(horosh, "svc"); os.chmod(os.path.join(horosh, "svc"), 0o755)
+check("   без подмены владельца своя папка пробы — не root: запись ненадёжна", not nad(os.path.join(horosh, "svc")) or os.getuid() == 0)
+D.os.lstat = lstat_root
+try:
+    rodit_obshij = _lstat(os.path.dirname(T2)).st_mode & 0o022
+    check("   папка выше записи пишется всеми (общая временная) — запись ненадёжна", not nad(os.path.join(horosh, "svc")) if rodit_obshij else True)
+    PREDKI = set(); _pp = os.path.dirname(T2)
+    while True:                                            # все папки выше пробы — «как системные»: где бы ни лежала временная папка
+        PREDKI.add(_pp)
+        if _pp == os.path.dirname(_pp): break
+        _pp = os.path.dirname(_pp)
+    D.os.lstat = lambda p, *a, **kw: (lambda st: os.stat_result((stat.S_IFDIR | 0o755, st.st_ino, st.st_dev, st.st_nlink, 0, 0) + tuple(st)[6:10]) if str(p) in PREDKI else st)(lstat_root(p, *a, **kw))
+    check("   запись, её папка и путь к ней — root и без записи группе и всем: надёжна; и чего ещё нет на диске — тоже", nad(os.path.join(horosh, "svc")) and nad(os.path.join(horosh, "net-takogo")) and nad("/usr/bin/true"))
+    os.chmod(os.path.join(horosh, "svc"), 0o775); gr = not nad(os.path.join(horosh, "svc")); os.chmod(os.path.join(horosh, "svc"), 0o757); vs = not nad(os.path.join(horosh, "svc")); os.chmod(os.path.join(horosh, "svc"), 0o755)
+    check("   файл записи пишется группой или всеми — ненадёжна", gr and vs and nad(os.path.join(horosh, "svc")))
+    os.chmod(horosh, 0o775); pg = not nad(os.path.join(horosh, "svc")); os.chmod(horosh, 0o755)
+    check("   папка записи пишется группой — ненадёжна", pg and nad(os.path.join(horosh, "svc")))
+    obsh = os.path.join(T2, "obsh"); os.mkdir(obsh); os.chmod(obsh, 0o777); put(obsh, "cel"); os.chmod(os.path.join(obsh, "cel"), 0o755)
+    os.symlink(os.path.join(obsh, "cel"), os.path.join(horosh, "ssylka")); os.symlink("/usr/bin/awk", os.path.join(horosh, "na-awk")); os.symlink("kolco", os.path.join(horosh, "kolco"))
+    check("   ссылка из хорошей папки в общую — ненадёжна; на системную программу — надёжна; кольцо ссылок — ненадёжна", not nad(os.path.join(horosh, "ssylka")) and nad(os.path.join(horosh, "na-awk")) and not nad(os.path.join(horosh, "kolco")))
+    put(horosh, "chuzhoj"); os.chmod(os.path.join(horosh, "chuzhoj"), 0o755)
+    check("   файл записи не root (права те же, папка хорошая) — ненадёжна", (not nad(os.path.join(horosh, "chuzhoj")) or os.getuid() == 0) and nad(os.path.join(horosh, "svc")))
+    check("   та же хорошая запись, но её папка объявлена домом — ненадёжна", not D._zapis_nadezhna(os.path.join(horosh, "svc"), D._korni([T2])) and nad(os.path.join(horosh, "svc")))
+    check("   не полный путь и не строка — ненадёжны", not nad("true") and not nad(None) and not nad(""))
+finally:
+    D.os.lstat = _lstat
 check("   список не отменяет остальных правил: разрешённая программа с путём дома в аргументе — отказ", rz(["/usr/bin/podman", "cp", hs + "/x", "c:/x"]) and otkaz(D.ne_iz_doma, ["/usr/bin/podman", "ps"], K, razresheno=RZ, cwd=hs) == "iz_doma")
 check("   без списка — как раньше (второй рубеж): своя программа службы проходит", D.ne_iz_doma(["/usr/bin/python3", "/opt/svc/run.py"], K) == ["/usr/bin/python3", "/opt/svc/run.py"])
 ds.zakryt(); d.zakryt()

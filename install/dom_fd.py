@@ -33,7 +33,7 @@ class Otkaz(Exception):
     """Дом предложил то, чему служба не верит. args[0] — слово причины из PRICHINY."""
 
 
-PRICHINY = ("put", "ssylka", "ne_papka", "ne_fajl", "zhestkaya_ssylka", "bolshoj", "vladelec_root", "est", "net", "iz_doma", "oshibka")
+PRICHINY = ("put", "ssylka", "ne_papka", "ne_fajl", "zhestkaya_ssylka", "bolshoj", "vladelec_root", "est", "net", "iz_doma", "spisok", "oshibka")
 
 
 def chasti(rel):
@@ -298,6 +298,36 @@ def _programma(argv):
     return len(argv), ""
 
 
+def _zapis_nadezhna(put, korni):
+    """Запись списка программ службы заслуживает доверия, только если подменить её может лишь root: сама запись, каждая
+    папка на пути к ней и всё, куда ведут ссылки, принадлежат root и не пишутся группой и всеми; настоящий путь — вне домов.
+    Чего ещё нет на диске — не страшно: создать его в такой папке сможет только root."""
+    if not isinstance(put, str) or not os.path.isabs(put) or _v_dome(put, korni):
+        return False
+    ocheredj, videno = [os.path.normpath(put), os.path.realpath(put)], 0
+    while ocheredj:
+        p = ocheredj.pop(0); videno += 1
+        if videno > 40:
+            return False                                   # кольцо ссылок
+        tek = "/"
+        for ch in [""] + [c for c in p.split("/") if c]:
+            tek = os.path.join(tek, ch)
+            try:
+                st = os.lstat(tek)
+            except FileNotFoundError:
+                break
+            except OSError:
+                return False
+            if st.st_uid != 0:
+                return False
+            if stat.S_ISLNK(st.st_mode):
+                if tek == p:
+                    ocheredj.append(os.path.normpath(os.path.join(os.path.dirname(tek), os.readlink(tek))))
+            elif st.st_mode & 0o022:
+                return False
+    return True
+
+
 def ne_iz_doma(argv, korni_domov, env=None, cwd=None, razresheno=None):
     """Команда, которую служба собирается исполнить НА ХОСТЕ, не должна исполнять ничего из дома. Отказ Otkaz('iz_doma'), если:
       • программа названа не полным путём (найдётся по PATH или текущей папке — а они могут вести в дом) или лежит в доме,
@@ -312,7 +342,9 @@ def ne_iz_doma(argv, korni_domov, env=None, cwd=None, razresheno=None):
     но имя контейнера и сама podman проверяются как обычные аргументы. korni_domov — папки, под которыми живут дома.
     razresheno — список программ службы полными путями: тогда запускать можно ТОЛЬКО их (сама программа и та, что стоит за
     обёрткой env, nice, timeout…), всё остальное — отказ. Это главный рубеж: список интерпретаторов выше закрытый, и чего в
-    нём нет (awk с system(), xargs sh, find -exec) — пройдёт; служба, назвавшая свои программы, от этого не зависит."""
+    нём нет (awk с system(), xargs sh, find -exec) — пройдёт; служба, назвавшая свои программы, от этого не зависит.
+    Сам список тоже проверяется: каждая запись — полный путь вне домов, и подменить её может только root (запись, папки на
+    пути и цели ссылок принадлежат root и не пишутся группой и всеми). Иначе Otkaz('spisok') на любую команду."""
     if not isinstance(argv, (list, tuple)) or not argv or not all(isinstance(a, str) and a for a in argv) or not os.path.isabs(argv[0]):
         raise Otkaz("iz_doma")
     korni = _korni(korni_domov)
@@ -322,7 +354,9 @@ def ne_iz_doma(argv, korni_domov, env=None, cwd=None, razresheno=None):
         raise Otkaz("iz_doma")
     i, prog = _programma(list(argv))
     if razresheno is not None:
-        mozhno = {os.path.realpath(p) for p in razresheno if isinstance(p, str) and os.path.isabs(p)}
+        if not all(_zapis_nadezhna(p, korni) for p in razresheno):
+            raise Otkaz("spisok")                          # запись списка может подменить не только root — список не годится целиком
+        mozhno = {os.path.realpath(p) for p in razresheno}
         zapuskaet = [argv[0]] + ([argv[i]] if 0 < i < len(argv) else [])
         if any(not os.path.isabs(p) or os.path.realpath(p) not in mozhno for p in zapuskaet):
             raise Otkaz("iz_doma")                         # не из списка службы — не запускаем (пустой список не разрешает ничего)
