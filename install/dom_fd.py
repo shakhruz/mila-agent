@@ -298,7 +298,7 @@ def _programma(argv):
     return len(argv), ""
 
 
-def ne_iz_doma(argv, korni_domov, env=None, cwd=None):
+def ne_iz_doma(argv, korni_domov, env=None, cwd=None, razresheno=None):
     """Команда, которую служба собирается исполнить НА ХОСТЕ, не должна исполнять ничего из дома. Отказ Otkaz('iz_doma'), если:
       • программа названа не полным путём (найдётся по PATH или текущей папке — а они могут вести в дом) или лежит в доме,
         в том числе по ссылке извне;
@@ -309,7 +309,10 @@ def ne_iz_doma(argv, korni_domov, env=None, cwd=None):
       • в окружении (если передано) путь из дома: PATH, PYTHONPATH, NODE_PATH, LD_PRELOAD, BASH_ENV, HOME…; или текущая
         папка (если передана) — в доме.
     Команда внутри контейнера дома (podman exec <имя> …) этими правилами не ограничена: там исполняется дом в своей клетке —
-    но имя контейнера и сама podman проверяются как обычные аргументы. korni_domov — папки, под которыми живут дома."""
+    но имя контейнера и сама podman проверяются как обычные аргументы. korni_domov — папки, под которыми живут дома.
+    razresheno — список программ службы полными путями: тогда запускать можно ТОЛЬКО их (сама программа и та, что стоит за
+    обёрткой env, nice, timeout…), всё остальное — отказ. Это главный рубеж: список интерпретаторов выше закрытый, и чего в
+    нём нет (awk с system(), xargs sh, find -exec) — пройдёт; служба, назвавшая свои программы, от этого не зависит."""
     if not isinstance(argv, (list, tuple)) or not argv or not all(isinstance(a, str) and a for a in argv) or not os.path.isabs(argv[0]):
         raise Otkaz("iz_doma")
     korni = _korni(korni_domov)
@@ -318,6 +321,11 @@ def ne_iz_doma(argv, korni_domov, env=None, cwd=None):
     if _v_dome(argv[0], korni) or any(_upominaet_dom(a, korni) for a in argv[1:]):
         raise Otkaz("iz_doma")
     i, prog = _programma(list(argv))
+    if razresheno is not None:
+        mozhno = {os.path.realpath(p) for p in razresheno if isinstance(p, str) and os.path.isabs(p)}
+        zapuskaet = [argv[0]] + ([argv[i]] if 0 < i < len(argv) else [])
+        if any(not os.path.isabs(p) or os.path.realpath(p) not in mozhno for p in zapuskaet):
+            raise Otkaz("iz_doma")                         # не из списка службы — не запускаем (пустой список не разрешает ничего)
     if i < len(argv):
         if i > 0 and (not os.path.isabs(argv[i]) or _v_dome(argv[i], korni)):
             raise Otkaz("iz_doma")                         # за обёрткой — тоже только полный путь и не из дома

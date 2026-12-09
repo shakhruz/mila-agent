@@ -150,6 +150,22 @@ check("   путь дома в любой переменной окружени�
 check("   текущая папка в доме — отказ; вне дома — можно", iz(["/usr/bin/true"], cwd=hs + "/work") and not iz(["/usr/bin/true"], cwd="/"))
 check("   чистое окружение: системный PATH и язык, из окружения службы ничего; добавки — только строки", set(D.okruzhenie()) == {"PATH", "LANG"} and "/home" not in D.okruzhenie()["PATH"] and D.okruzhenie({"A": "1", "B": 2}) .get("A") == "1" and "B" not in D.okruzhenie({"A": "1", "B": 2}))
 check("   без списка домов и с пустым аргументом — отказ, а не молчаливое «можно»", otkaz(D.ne_iz_doma, ["/usr/bin/true"], []) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", ""], K) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", 5], K) == "iz_doma")
+# список разрешённых программ службы: главный рубеж — всё, чего в нём нет, отказ
+RZ = ["/usr/bin/podman", "/usr/bin/timeout"]
+def rz(argv, spisok=RZ): return otkaz(D.ne_iz_doma, argv, K, razresheno=spisok) == "iz_doma"
+check("   со списком: программа из списка — можно", D.ne_iz_doma(["/usr/bin/podman", "exec", "mila-companion-ivan", "claude", "--version"], K, razresheno=RZ)[0] == "/usr/bin/podman")
+check("   со списком: обёртка и программа за ней — обе должны быть в списке", D.ne_iz_doma(["/usr/bin/timeout", "20", "/usr/bin/podman", "ps"], K, razresheno=RZ)[2] == "/usr/bin/podman" and rz(["/usr/bin/timeout", "20", "/usr/bin/find", "/opt"]) and rz(["/usr/bin/env", "/usr/bin/podman", "ps"]))
+for obhod in (["/usr/bin/awk", "BEGIN{system(\"id\")}"], ["/usr/bin/xargs", "sh"], ["/usr/bin/find", "/opt", "-exec", "sh", ";"], ["/usr/bin/python3", "/opt/svc/run.py"], ["/usr/bin/true"]):
+    check("   со списком: программа не из списка службы — отказ: %s" % " ".join(obhod[:2]), rz(obhod) and not otkaz(D.ne_iz_doma, obhod, K))
+check("   пустой список разрешённых — отказ всему (а не «можно всё»)", rz(["/usr/bin/podman", "ps"], []) and rz(["/usr/bin/true"], []) and rz(["/usr/bin/podman", "ps"], ["podman"]))
+os.symlink("/usr/bin/env", os.path.join(T, "podman-ssylka"))
+check("   ссылка на другую программу под «разрешённым» видом — сверяется настоящий путь", rz([os.path.join(T, "podman-ssylka"), "x"], RZ) and not rz([os.path.join(T, "podman-ssylka"), "x"], ["/usr/bin/env"]))
+_cwd = os.getcwd(); os.chdir("/usr/bin")
+try: otn = rz(["/usr/bin/true"], ["true"])
+finally: os.chdir(_cwd)
+check("   имя без полного пути в списке разрешённых ничего не разрешает — даже из папки самой программы", otn)
+check("   список не отменяет остальных правил: разрешённая программа с путём дома в аргументе — отказ", rz(["/usr/bin/podman", "cp", hs + "/x", "c:/x"]) and otkaz(D.ne_iz_doma, ["/usr/bin/podman", "ps"], K, razresheno=RZ, cwd=hs) == "iz_doma")
+check("   без списка — как раньше (второй рубеж): своя программа службы проходит", D.ne_iz_doma(["/usr/bin/python3", "/opt/svc/run.py"], K) == ["/usr/bin/python3", "/opt/svc/run.py"])
 ds.zakryt(); d.zakryt()
 check("   причины отказов — только слова из списка", set(D.PRICHINY) >= {"put", "ssylka", "ne_papka", "ne_fajl", "zhestkaya_ssylka", "bolshoj", "vladelec_root", "est", "net", "iz_doma", "oshibka"})
 
