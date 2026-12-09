@@ -19,7 +19,11 @@ def start(sock, io_uid, **kw):
         time.sleep(0.1)
     return p
 def ask(sock, obj):
-    s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect(sock); s.sendall((json.dumps(obj) + "\n").encode())
+    s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect(sock)
+    try:
+        s.sendall((json.dumps(obj) + "\n").encode())
+    except (BrokenPipeError, ConnectionResetError):
+        s.close(); return None        # the lane hung up before reading (a foreign OS user gets no answer) — that IS «no answer», not a test crash
     b = b""
     while not b.endswith(b"\n"):
         try: ch = s.recv(65536)
