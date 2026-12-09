@@ -14,7 +14,10 @@ sha256), роль (owner — устройство владельца; team — �
 
 Правила (решения 1–6 плана и схема v2):
   • событие без источника (не v2), local-only, от чужого имени — не принимается;
-  • team-устройство не получает personal и не может прислать personal; его «забыть» стирает только тексты team-карточек;
+  • team-устройство не получает personal и не может прислать personal;
+  • «забыть» от team-устройства принимается только для карточки, которую писало оно одно: тогда стираются её тексты и событие
+    уходит остальным. Карточку, у которой есть версия владельца или другого сотрудника, сотрудник забыть не может — событие
+    не принимается и никому не отдаётся (решение владельца продукта: «забыть» необратимо, общее владельца забывает владелец);
   • «забыть» владельца по карточке, у которой были командные версии, отдаётся и команде — даже если само событие personal
     (карточку сделали личной, потом забыли): у команды не должен остаться старый текст;
   • «забыть» от устройства владельца стирает тексты прежних событий карточки и на узле;
@@ -133,6 +136,9 @@ class Uzel:
                     continue                               # без источника, local-only, от чужого имени — не принимаем
                 if role == "team" and e["vis"] != "team":
                     continue                               # сотрудник команды личное владельца не пишет
+                if role == "team" and e["kind"] == "forget" and db.execute(
+                        "SELECT 1 FROM events WHERE key = ? AND kind = 'card' AND device <> ? LIMIT 1", (e["key"], device)).fetchone():
+                    continue                               # «забыть» необратимо: карточку, которую писал не только он, сотрудник забыть не может
                 was = db.execute("SELECT * FROM events WHERE id = ?", (e["id"],)).fetchone()
                 if was is not None:
                     if was["device"] == device:
@@ -141,8 +147,11 @@ class Uzel:
                 cur = db.execute("INSERT INTO events (id, ts, device, vis, kind, key, text, source, supersedes, ref, v) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                                  (e["id"], float(e["ts"]), device, e["vis"], e["kind"], e["key"], e["text"], e["source"], e.get("supersedes"), e.get("ref"), 2))
                 seq = cur.lastrowid
-                if e["kind"] == "forget":                  # забытое — и на узле без текста; сотрудник стирает только командное
-                    db.execute("UPDATE events SET text = '' WHERE key = ? AND kind = 'card' AND seq < ?" + (" AND vis = 'team'" if role == "team" else ""), (e["key"], seq))
+                if e["kind"] == "forget":                  # забытое — и на узле без текста; сотрудник стирает только своё командное
+                    if role == "team":
+                        db.execute("UPDATE events SET text = '' WHERE key = ? AND kind = 'card' AND seq < ? AND vis = 'team' AND device = ?", (e["key"], seq, device))
+                    else:
+                        db.execute("UPDATE events SET text = '' WHERE key = ? AND kind = 'card' AND seq < ?", (e["key"], seq))
                 out.append(self._row(db.execute("SELECT * FROM events WHERE seq = ?", (seq,)).fetchone()))
             db.execute("COMMIT")
         except Exception:
