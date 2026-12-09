@@ -125,8 +125,31 @@ ds.sozdat("work/inbox/signal/novoe.json", b'{"est": true}', papki=True)
 check("   сторож: сигнал — новый файл в папке дома; повторный с тем же именем не перезаписывает", otkaz(ds.sozdat, "work/inbox/signal/novoe.json", b"x") == "est")
 prog = put(hs, ".local/bin/claude", b"#!/bin/sh\necho 1\n"); os.chmod(prog, 0o755); os.symlink(prog, os.path.join(T, "claude-ssylka"))
 check("   версия программы: файл из дома на хосте не исполняется — ни прямо, ни по ссылке извне", otkaz(D.ne_iz_doma, [prog, "--version"], [T]) == "iz_doma" and otkaz(D.ne_iz_doma, [os.path.join(T, "claude-ssylka"), "--version"], [hs]) == "iz_doma" and otkaz(D.ne_iz_doma, [prog], [hs]) == "iz_doma")
-check("   относительное имя, пусто, не список — отказ; системная программа вне домов — годится", otkaz(D.ne_iz_doma, ["claude", "--version"], [T]) == "iz_doma" and otkaz(D.ne_iz_doma, [], [T]) == "iz_doma" and otkaz(D.ne_iz_doma, "x", [T]) == "iz_doma" and D.ne_iz_doma(["/usr/bin/env", "true"], [T]) == ["/usr/bin/env", "true"])
+check("   относительное имя, пусто, не список — отказ; системная программа вне домов — годится", otkaz(D.ne_iz_doma, ["claude", "--version"], [T]) == "iz_doma" and otkaz(D.ne_iz_doma, [], [T]) == "iz_doma" and otkaz(D.ne_iz_doma, "x", [T]) == "iz_doma" and D.ne_iz_doma(["/usr/bin/env", "/usr/bin/true"], [T]) == ["/usr/bin/env", "/usr/bin/true"])
 check("   папка с похожим началом имени — не дом", D.ne_iz_doma(["/usr/bin/env"], ["/usr/b"]) == ["/usr/bin/env"])
+# исполняется не только argv[0]: скрипт в аргументе, код в строке, окружение
+K = [os.path.dirname(hs)]; skr = put(hs, "x.py", b"print(1)\n"); sh = put(hs, "x.sh", b"echo 1\n")
+def iz(argv, **kw): return otkaz(D.ne_iz_doma, argv, K, **kw) == "iz_doma"
+check("   интерпретатор со скриптом из дома — отказ (исполнился бы код жильца)", iz(["/usr/bin/python3", skr]) and iz(["/bin/sh", sh]) and iz(["/usr/bin/python3", "-B", skr]))
+check("   путь дома в строке кода — отказ", iz(["/bin/sh", "-c", ". " + sh]) and iz(["/bin/bash", "-c", "source %s; true" % sh]))
+check("   «ключ=путь в дом» и сам дом аргументом — отказ", iz(["/usr/bin/git", "--git-dir=" + hs + "/.git", "status"]) and iz(["/usr/bin/tar", "-C", hs, "-xf", "/tmp/a.tar"]) and iz(["/usr/bin/rsync", "/opt/a", hs + "/"]))
+check("   путь дома внутри строки-аргумента любой программы — отказ", iz(["/usr/bin/logger", "смотри " + hs + "/x.txt"]) and iz(["/usr/bin/find", "/opt:" + hs]) and iz(["/usr/bin/podman", "exec", "x", "sh", "-c", "cat " + hs + "/a"]))
+os.symlink(skr, os.path.join(T, "skript-ssylka.py"))
+check("   скрипт из дома по ссылке извне — отказ", otkaz(D.ne_iz_doma, ["/usr/bin/python3", os.path.join(T, "skript-ssylka.py")], [hs]) == "iz_doma")
+for kod in (["/bin/sh", "-c", "echo 1"], ["/usr/bin/python3", "-c", "print(1)"], ["/usr/bin/python3.12", "-c", "x"], ["/usr/bin/python3", "-Bc", "x"], ["/usr/bin/python3", "-m", "http.server"],
+            ["/usr/bin/node", "-e", "1"], ["/usr/bin/node", "--eval", "1"], ["/usr/bin/perl", "-e", "1"], ["/usr/bin/bun", "-e", "1"], ["/usr/bin/env", "/usr/bin/python3", "-c", "x"],
+            ["/usr/bin/timeout", "20", "/bin/sh", "-c", "x"], ["/usr/bin/nice", "-n", "5", "/bin/bash", "-c", "x"], ["/usr/bin/env", "A=1", "/bin/sh", "-c", "x"]):
+    check("   интерпретатор с кодом в строке — отказ: %s" % " ".join(kod[:4]), iz(kod))
+check("   за обёрткой программа — только полным путём", iz(["/usr/bin/env", "python3", "/opt/s.py"]) and iz(["/usr/bin/timeout", "20", "podman", "ps"]))
+for mozhno in (["/usr/bin/python3", "/opt/svc/run.py", "--once"], ["/usr/bin/python3", "/opt/svc/run.py", "-c", "nastrojka", "-m", "rezhim"], ["/usr/bin/python3", "-B", "/opt/svc/run.py"], ["/usr/bin/env", "/usr/bin/python3", "/opt/s.py"],
+               ["/usr/bin/podman", "exec", "mila-companion-ivan", "claude", "--version"], ["/usr/bin/podman", "exec", "mila-companion-ivan", "sh", "-c", "claude --version"],
+               ["/usr/bin/timeout", "20", "/usr/bin/podman", "exec", "x", "claude", "--version"], ["/usr/bin/systemctl", "--user", "is-enabled", "x.timer"]):
+    check("   своя программа службы и команда в контейнере — можно: %s" % " ".join(mozhno[:4]), D.ne_iz_doma(mozhno, K) == mozhno)
+check("   окружение с путём из дома — отказ: PATH, PYTHONPATH, NODE_PATH, LD_PRELOAD, BASH_ENV, HOME", all(iz(["/usr/bin/true"], env={n: v}) for n, v in (("PATH", hs + "/bin:/usr/bin"), ("PYTHONPATH", hs), ("NODE_PATH", "/opt:" + hs + "/n"), ("LD_PRELOAD", hs + "/x.so"), ("BASH_ENV", hs + "/.bashrc"), ("HOME", hs))))
+check("   путь дома в любой переменной окружения — отказ; чистое окружение — можно", iz(["/usr/bin/true"], env={"LYUBAYA": "--config " + hs + "/c.json"}) and not iz(["/usr/bin/true"], env=D.okruzhenie()) and not iz(["/usr/bin/true"], env={"PYTHONPATH": "/opt/svc"}))
+check("   текущая папка в доме — отказ; вне дома — можно", iz(["/usr/bin/true"], cwd=hs + "/work") and not iz(["/usr/bin/true"], cwd="/"))
+check("   чистое окружение: системный PATH и язык, из окружения службы ничего; добавки — только строки", set(D.okruzhenie()) == {"PATH", "LANG"} and "/home" not in D.okruzhenie()["PATH"] and D.okruzhenie({"A": "1", "B": 2}) .get("A") == "1" and "B" not in D.okruzhenie({"A": "1", "B": 2}))
+check("   без списка домов и с пустым аргументом — отказ, а не молчаливое «можно»", otkaz(D.ne_iz_doma, ["/usr/bin/true"], []) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", ""], K) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", 5], K) == "iz_doma")
 ds.zakryt(); d.zakryt()
 check("   причины отказов — только слова из списка", set(D.PRICHINY) >= {"put", "ssylka", "ne_papka", "ne_fajl", "zhestkaya_ssylka", "bolshoj", "vladelec_root", "est", "net", "iz_doma", "oshibka"})
 

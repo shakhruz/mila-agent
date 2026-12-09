@@ -22,6 +22,7 @@
 import errno
 import os
 import stat
+import string
 
 MAX_CHASTEJ = 32
 MAX_IMYA = 255
@@ -254,14 +255,93 @@ class Dom:
             os.close(d)
 
 
-def ne_iz_doma(argv, korni_domov):
-    """Команда, которую служба собирается исполнить на хосте, не должна лежать в доме: ни сама программа, ни путь к ней через
-    ссылку. korni_domov — папки, под которыми живут дома. Лежит в доме или путь не полный — Otkaz('iz_doma')."""
-    if not isinstance(argv, (list, tuple)) or not argv or not isinstance(argv[0], str) or not os.path.isabs(argv[0]):
-        raise Otkaz("iz_doma")                             # относительное имя найдётся по PATH/cwd — а они могут вести в дом
-    prog = os.path.realpath(argv[0])
-    for k in korni_domov:
-        root = os.path.realpath(k)
-        if prog == root or prog.startswith(root.rstrip("/") + "/"):
+_INTERPRETATORY = ("sh", "bash", "dash", "zsh", "ksh", "busybox", "python", "node", "nodejs", "bun", "deno", "perl", "ruby", "php", "lua", "awk", "gawk")
+_KOD_V_STROKE = ("-c", "-e", "-m", "--eval", "--exec", "--command", "-p", "--print", "-r", "--require", "-i", "--import")
+_OBERTKI = ("env", "nice", "ionice", "timeout", "stdbuf", "setsid", "nohup", "chrt", "taskset")
+_PUTI_OKRUZHENIYA = ("PATH", "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "NODE_PATH", "NODE_OPTIONS", "PERL5LIB", "PERL5OPT", "RUBYLIB", "RUBYOPT",
+                     "LD_LIBRARY_PATH", "LD_PRELOAD", "LD_AUDIT", "BASH_ENV", "ENV", "ZDOTDIR", "LUA_PATH", "LUA_CPATH", "GIT_CONFIG_GLOBAL", "HOME")
+
+
+def _korni(korni_domov):
+    return [os.path.realpath(k).rstrip("/") for k in korni_domov if isinstance(k, str) and k]
+
+
+def _v_dome(put, korni):
+    """Лежит ли путь (после раскрытия ссылок) в доме."""
+    if not isinstance(put, str) or not put:
+        return False
+    r = os.path.realpath(put)
+    return any(r == k or r.startswith(k + "/") for k in korni)
+
+
+def _upominaet_dom(arg, korni):
+    """Аргумент — путь в дом, «ключ=путь в дом», или строка, в которой назван путь дома (сам дом тоже)."""
+    if _v_dome(arg, korni) if os.path.isabs(arg) else False:
+        return True
+    if "=" in arg and os.path.isabs(arg.split("=", 1)[1]) and _v_dome(arg.split("=", 1)[1], korni):
+        return True
+    return any((k + "/") in arg or arg.endswith(k) or (k + " ") in arg or (k + ":") in arg for k in korni)
+
+
+def _programma(argv):
+    """Что на деле запустится: пропускаем обёртки (env, nice, timeout…) с их ключами и «ИМЯ=значение». → (номер, имя программы)."""
+    i = 0
+    while i < len(argv):
+        b = os.path.basename(argv[i])
+        if b in _OBERTKI:
+            i += 1
+            while i < len(argv) and (argv[i].startswith("-") or ("=" in argv[i] and not argv[i].startswith("/")) or (b == "timeout" and argv[i][:1].isdigit())
+                                     or (b in ("nice", "ionice", "chrt", "taskset") and argv[i].lstrip("-").isdigit())):
+                i += 1
+            continue
+        return i, b
+    return len(argv), ""
+
+
+def ne_iz_doma(argv, korni_domov, env=None, cwd=None):
+    """Команда, которую служба собирается исполнить НА ХОСТЕ, не должна исполнять ничего из дома. Отказ Otkaz('iz_doma'), если:
+      • программа названа не полным путём (найдётся по PATH или текущей папке — а они могут вести в дом) или лежит в доме,
+        в том числе по ссылке извне;
+      • любой аргумент — путь в дом, «ключ=путь в дом» или строка с путём дома: интерпретатор исполнит скрипт, а
+        программа прочтёт настройку, которую положил жилец;
+      • программа (сама или за обёрткой env, nice, timeout…) — интерпретатор с кодом в строке (-c, -e, -m, --eval…):
+        служба зовёт свою программу, а не строку кода;
+      • в окружении (если передано) путь из дома: PATH, PYTHONPATH, NODE_PATH, LD_PRELOAD, BASH_ENV, HOME…; или текущая
+        папка (если передана) — в доме.
+    Команда внутри контейнера дома (podman exec <имя> …) этими правилами не ограничена: там исполняется дом в своей клетке —
+    но имя контейнера и сама podman проверяются как обычные аргументы. korni_domov — папки, под которыми живут дома."""
+    if not isinstance(argv, (list, tuple)) or not argv or not all(isinstance(a, str) and a for a in argv) or not os.path.isabs(argv[0]):
+        raise Otkaz("iz_doma")
+    korni = _korni(korni_domov)
+    if not korni:
+        raise Otkaz("iz_doma")                             # без списка домов проверять нечем — не разрешаем молча
+    if _v_dome(argv[0], korni) or any(_upominaet_dom(a, korni) for a in argv[1:]):
+        raise Otkaz("iz_doma")
+    i, prog = _programma(list(argv))
+    if i < len(argv):
+        if i > 0 and (not os.path.isabs(argv[i]) or _v_dome(argv[i], korni)):
+            raise Otkaz("iz_doma")                         # за обёрткой — тоже только полный путь и не из дома
+        osnova = prog.rstrip(string.digits + ".")          # python3.12 → python
+        if osnova in _INTERPRETATORY:
+            for a in argv[i + 1:]:
+                if a in _KOD_V_STROKE or (a.startswith("-") and not a.startswith("--") and any(f[1:] in a[1:] for f in ("-c", "-e", "-m")) and len(a) <= 6):
+                    raise Otkaz("iz_doma")
+                if not a.startswith("-"):
+                    break                                  # дальше — скрипт и его аргументы: скрипт уже проверен как путь
+    if cwd is not None and _v_dome(cwd, korni):
+        raise Otkaz("iz_doma")
+    if env is not None:
+        for name in _PUTI_OKRUZHENIYA:
+            v = env.get(name)
+            if isinstance(v, str) and any(_v_dome(ch, korni) for ch in v.replace(" ", ":").split(":") if ch.startswith("/")):
+                raise Otkaz("iz_doma")
+        if any(isinstance(v, str) and any((k + "/") in v or v == k for k in korni) for v in env.values()):
             raise Otkaz("iz_doma")
     return list(argv)
+
+
+def okruzhenie(dop=None):
+    """Чистое окружение для команды службы: системный PATH и язык; ничего из окружения самой службы и ничего из дома."""
+    env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+    env.update({k: v for k, v in (dop or {}).items() if isinstance(k, str) and isinstance(v, str)})
+    return env
