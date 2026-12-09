@@ -83,7 +83,9 @@ rs = [ask(S4, {"chat_id": "-81%d" % i, "user_id": str(10 + i), "text": "hi"}) fo
 check("потолок на всю полосу в сутки: сверх него — «cap» (приёмник скажет владельцу)", rs[0]["ok"] and rs[1]["ok"] and rs[2] == {"ok": False, "reason": "cap"}, rs)
 p4.terminate(); p4.wait()
 S2 = os.path.join(T, "lane2.sock"); p2 = start(S2, 1)   # here this test's user is not the receiver
-check("чужой пользователь ОС (сессия) — ни ответа, ни запуска claude", ask(S2, {"chat_id": "-500", "text": "hi"}) is None)
+if os.path.exists(REC): os.remove(REC)               # the fake claude writes REC on every launch
+_r2 = ask(S2, {"chat_id": "-500", "text": "hi"}); time.sleep(0.5)
+check("чужой пользователь ОС (сессия) — ни ответа, ни запуска claude", _r2 is None and not os.path.exists(REC), (_r2, os.path.exists(REC)))
 p2.terminate(); p2.wait()
 os.remove(FAKE); open(FAKE, "w").write("#!/bin/sh\nexit 1\n"); os.chmod(FAKE, 0o700)
 S3 = os.path.join(T, "lane3.sock"); p3 = start(S3, os.getuid())
