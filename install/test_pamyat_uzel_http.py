@@ -168,6 +168,8 @@ check("5. карточка доходит с устройства на устр�
 check("   local-only по сети не уходит; сотрудник видит только командное", rd(srvd, "dnevnik.md") is None and "отчёт по пятницам" in (rd(sotr, "komanda.md") or "") and rd(sotr, "klient.md") is None)
 mac.forget("klient.md"); mac.sync(hm); srvd.sync(hs)
 check("   «забыть» по сети исполняется на втором устройстве", rd(srvd, "klient.md") is None)
+put(sotr, "komanda.md", card("Правило команды, переписанное сотрудником")); rp = sotr.sync(ht); mac.sync(hm)
+check("   по сети: правка общей карточки сотрудником — отказ дошёл, правка стала его дополнением, у владельца текст прежний", rp["additions"] == [("komanda.md", "komanda.dop-sotr.md")] and "отчёт по пятницам" in (rd(sotr, "komanda.md") or "") and "переписанное" in (rd(sotr, "komanda.dop-sotr.md") or "") and "переписанное" not in (rd(mac, "komanda.md") or ""), rp)
 sotr.forget("komanda.md"); rz = sotr.sync(ht); mac.sync(hm)
 check("   по сети: сотрудник сказал «забыть» общей карточке владельца — отказ дошёл, карточка у него вернулась, у владельца цела", rz["rejected"] == ["komanda.md"] and "отчёт по пятницам" in (rd(sotr, "komanda.md") or "") and "отчёт по пятницам" in (rd(mac, "komanda.md") or "") and sotr.to_send() == [], rz)
 u5.revoke("server"); put(mac, "novoe.md", card("после отзыва")); mac.sync(hm); r = srvd.sync(hs)

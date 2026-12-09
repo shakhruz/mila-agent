@@ -356,6 +356,43 @@ class Device:
         _save(self.spath, s)
         return sorted(keys)
 
+    def otklonena_pravka(self, rejected):
+        """Узел отклонил нашу правку общей карточки (её переписывает владелец; сотрудник дополняет своей записью).
+        Отклонённые события убираем из журнала и больше не шлём. Текст правки не теряем: он становится отдельной карточкой
+        сотрудника «<имя>.dop-<устройство>.md» рядом — это и есть его дополнение, оно уйдёт следующим обменом как его запись.
+        Сам файл общей карточки возвращается к версии владельца (проекция в этом же обмене). → [(карточка, дополнение)]."""
+        ids = {r.get("id") for r in rejected or () if isinstance(r, dict) and r.get("otkaz") == "pravka"}
+        evs = self.events()
+        moi = [e for e in evs if e["id"] in ids and e["kind"] == "card" and e["device"] == self.id and not isinstance(e.get("seq"), int)]
+        if not moi:
+            return []
+        posl = {}
+        for e in moi:                                        # последняя отклонённая версия по каждой карточке
+            posl[e["key"]] = e
+        ubrat = {e["id"] for e in moi}
+        _write(self.jpath, [e for e in evs if e["id"] not in ubrat])
+        s = self.state(); out = []
+        for key, e in sorted(posl.items()):
+            stem, ext = os.path.splitext(key)
+            dop = "%s.dop-%s%s" % (stem, self.id, ext or ".md")
+            path, dpath = os.path.join(self.mem, key), os.path.join(self.mem, dop)
+            if e["text"].strip():
+                os.makedirs(os.path.dirname(dpath), exist_ok=True)
+                if os.path.isfile(dpath):                    # дополнение уже есть — дописываем, прежнее не затираем
+                    with open(dpath, "a", encoding="utf-8") as f:
+                        f.write("\n\n" + bez_bloka(e["text"]).split("---", 2)[-1].strip() + "\n")
+                else:
+                    with open(dpath, "w", encoding="utf-8") as f:
+                        f.write(bez_bloka(e["text"]))
+            try:
+                os.remove(path)                              # файл общей карточки вернёт проекция — из версии владельца
+            except OSError:
+                pass
+            s["files"].pop(key, None); s["stat"].pop(key, None); s.get("blok", {}).pop(key, None)
+            out.append((key, dop))
+        _save(self.spath, s)
+        return out
+
     def merge(self, remote, cursor=None):
         evs = self.events(); have = {e["id"] for e in evs}; n = 0
         for r in remote:
@@ -496,11 +533,13 @@ class Device:
             acc, rej = hub.accept(self.id, self.to_send()), []
         self.mark_sent(acc)
         vozvrat = self.otkloneno(rej)
+        dopolneniya = self.otklonena_pravka(rej)
         got, cur = hub.pull(self.id, self.state()["cursor"], role)
         before = self.state()["cursor"]
         n = self.merge(got, cur)
         news = self.news(before) + ["↩ %s · общую карточку забывает её владелец — карточка возвращена" % k for k in vozvrat]
-        return {"sent": len(acc), "received": n, "rejected": vozvrat, "news": news, **self.project()}
+        news += ["↩ %s · общую карточку переписывает её владелец — дополните: ваша правка сохранена отдельной записью %s" % kv for kv in dopolneniya]
+        return {"sent": len(acc), "received": n, "rejected": vozvrat, "additions": dopolneniya, "news": news, **self.project()}
 
 
 class Hub:
