@@ -314,6 +314,9 @@ class Device:
         for e in self.events():
             if e["device"] != self.id or e["vis"] == "local-only" or e["id"] in sent or e.get("v") != 2:
                 continue                    # события v1 (без источника) не уходят — до команды переноса
+            if e["kind"] == "card" and not e["text"]:
+                continue                    # версия, стёртая своим же «забыть» до обмена: пустую карточку узлу не шлём —
+                                            # иначе у остальных последней версией общей карточки стал бы пустой текст
             kind = secret_kind(e.get("text", "")) if e["kind"] == "card" else None
             if kind:
                 self.set_vis(e["key"], "local-only"); held[e["key"]] = kind; changed = True
