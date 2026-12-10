@@ -26,6 +26,7 @@ description: "Use on \"message the client from the bot\", \"send to subscribers\
        python3 ~/.claude/skills/bot-send/request_send.py personal --operator <slug> --to <id|@username> --text "…" --card <card_id> --choice send_ok
        python3 ~/.claude/skills/bot-send/request_send.py broadcast --operator <slug> --segment "<сегмент>" --text "…" --card <card_id> --choice send_ok
    Кнопки — только ссылки: `--buttons '[[{"label": "Сайт", "url": "https://…"}]]'` — https, подпись ≤40, ряд ≤3, рядов ≤6; кнопок выбора в рассылке нет. Не так — request_send откажет (раньше служба выбрасывала такие кнопки молча). В карточке хозяину кнопки показываю такими, какими уйдут.
+   Файл одному человеку (PDF, таблица): `personal … --file <путь внутри дома>` — текст станет подписью (до 1024 знаков), без кнопок; файл обычный, не ссылка, до 20 МБ. На карточке хозяину называю имя файла. Служба шлёт только тот файл, что был на момент заявки.
 4. Через пару минут — `request_send.py status <id>`: sent / failed / message_id. Хозяину — итог одной строкой с числом отправленных (улика — id заявки).
 
 ## Чего не делаю
