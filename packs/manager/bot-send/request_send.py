@@ -3,6 +3,9 @@
 bot-send-gate (токен бота оператора живёт на хосте, не у меня). Без нажатия ✅ хозяина заявку не пишет.
   request_send.py personal --operator <slug> --to <id|@username> --text "…" --card <card_id> --choice <choice>
   request_send.py broadcast --operator <slug> --segment "<сегмент>" | --to id1,id2 --text "…" --card <card_id> --choice <choice>
+  personal --file <путь>                      — вместе с текстом уйдёт один файл (PDF, таблица): текст станет подписью (до 1024 знаков).
+                                                Файл — обычный, внутри дома, не ссылка, до 20 МБ. В заявку пишутся путь от дома, размер и sha256:
+                                                служба отправит только тот файл, что был на момент заявки (подменили после ✅ — отказ).
   request_send.py status <id>                 — что ответила служба (<id>.result.json)
 card/choice — карточка, на которой хозяин нажал ✅ (из входящего «[кнопка] …» и cards.jsonl плагина); служба сверит её сама.
 Mila Agent (на машине есть пользователь mila-io; вне его — MILA_CONSENT_SOCKET): оператора и службы нет — отправляет посредник согласий от бота владельца после его «да» на ровно
@@ -30,6 +33,32 @@ def button_errors(buttons):
             elif len(lab) > 40: err.append("подпись «%s…» длиннее 40 знаков" % lab[:30])
             if not str(b.get("url") or "").startswith("https://"): err.append("кнопка «%s»: ссылка только https://" % lab[:30])
     return err
+
+
+FILE_MAX = 20 * 1024 * 1024
+CAPTION_MAX = 1024
+
+
+def file_entry(path, home=None):
+    """The file that goes with a personal message → {"path": from the home, "name", "size", "sha256"}; ValueError with words for Mila.
+    A plain file inside the home, not a link (the service on the host reads only from the home and follows no links), 1 byte…20 MB.
+    The hash is taken here, at the moment of the request: the service sends this very content or refuses."""
+    import hashlib
+    home_abs = os.path.abspath(home or os.path.expanduser("~")); home = os.path.realpath(home_abs)
+    p = os.path.abspath(os.path.expanduser(str(path)))
+    name = os.path.basename(p)
+    if os.path.islink(p) or not os.path.isfile(p): raise ValueError("файл «%s» не найден или это ссылка — нужен обычный файл" % name[:60])
+    base = next((b for b in (home_abs, home) if p.startswith(b + os.sep)), None)
+    if base is None: raise ValueError("файл «%s» лежит вне дома — служба читает только из дома" % name[:60])
+    rp = os.path.join(home, p[len(base) + 1:])
+    if os.path.realpath(p) != rp: raise ValueError("файл «%s» — через ссылку в пути; назовите его настоящий путь внутри дома" % name[:60])
+    size = os.path.getsize(rp)
+    if not 0 < size <= FILE_MAX: raise ValueError("файл «%s» пустой или больше 20 МБ" % name[:60])
+    if not re.fullmatch(r"[^/\\\x00-\x1f]{1,120}", name) or name.startswith("."): raise ValueError("имя файла — до 120 знаков, без служебных символов и не с точки")
+    h = hashlib.sha256()
+    with open(rp, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""): h.update(chunk)
+    return {"path": os.path.relpath(rp, home), "name": name, "size": size, "sha256": h.hexdigest()}
 
 
 CONSENT_SOCK = "/run/mila-io/consent.sock"
@@ -72,6 +101,7 @@ def main():
         p.add_argument("--to", default=""); p.add_argument("--card", required=not proxy, default=""); p.add_argument("--choice", required=not proxy, default="")
         p.add_argument("--buttons", default="", help='JSON: [[{"label":"Сайт","url":"https://…"}]] — только https')
         if k == "broadcast": p.add_argument("--segment", default="")
+        else: p.add_argument("--file", default="", help="один файл внутри дома, до 20 МБ; текст станет подписью (до 1024)")
     s = sp.add_parser("status"); s.add_argument("id")
     a = ap.parse_args()
     if a.cmd == "status":
@@ -79,6 +109,8 @@ def main():
         print(open(r).read() if os.path.exists(r) else json.dumps({"status": "ждёт службу", "id": a.id}, ensure_ascii=False)); return
     text = a.text.strip()
     if not text or len(text) > 4096: sys.exit(json.dumps({"error": "текст пустой или длиннее 4096"}, ensure_ascii=False))
+    fpath = getattr(a, "file", "")
+    if fpath and consent_sock(): sys.exit(json.dumps({"error": "файл в сообщении от бота владельца пока не отправляется — уберите --file"}, ensure_ascii=False))
     if consent_sock(): return via_proxy(a, text)
     if not re.fullmatch(r"[a-z0-9-]{2,40}", a.operator): sys.exit(json.dumps({"error": "operator — slug оператора"}, ensure_ascii=False))
     to = [x.strip().lstrip("@") for x in a.to.split(",") if x.strip()]
@@ -91,9 +123,16 @@ def main():
         sys.exit(json.dumps({"error": "--buttons — не JSON"}, ensure_ascii=False))
     be = button_errors(buttons)
     if be: sys.exit(json.dumps({"error": "кнопки не уйдут как задумано — заявку не пишу", "buttons": be}, ensure_ascii=False))
+    fent = None
+    if fpath:
+        if len(text) > CAPTION_MAX: sys.exit(json.dumps({"error": "с файлом текст — подпись, до 1024 знаков (сейчас %d)" % len(text)}, ensure_ascii=False))
+        if buttons: sys.exit(json.dumps({"error": "файл с кнопками не отправляется — уберите --buttons или пошлите кнопки отдельным сообщением"}, ensure_ascii=False))
+        try: fent = file_entry(fpath)
+        except ValueError as e: sys.exit(json.dumps({"error": "файл не уйдёт — заявку не пишу: %s" % e}, ensure_ascii=False))
     rid = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     req = {"id": rid, "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": a.cmd, "operator": a.operator, "to": to,
            "segment": getattr(a, "segment", ""), "text": text, "buttons": buttons, "owner_yes": {"card_id": a.card, "choice": a.choice}}
+    if fent: req["file"] = fent
     os.makedirs(OUT, exist_ok=True)
     tmp = os.path.join(OUT, rid + ".json.tmp"); json.dump(req, open(tmp, "w"), ensure_ascii=False); os.replace(tmp, os.path.join(OUT, rid + ".json"))
     print(json.dumps({"ok": True, "id": rid, "note": "служба отправит в течение пары минут; итог — request_send.py status " + rid}, ensure_ascii=False))
