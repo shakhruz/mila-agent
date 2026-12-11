@@ -246,7 +246,9 @@ def agenda(hours=24):
         for w, j in rest:
             seen_ids.setdefault(str(j.get("id")), []).append(w)
         items = sorted(seen_ids.items(), key=lambda x: x[1][0])
-        out.append("задачи: " + ", ".join("%s %s%s" % (ws[0].strftime("%H:%M"), i, " ×%d" % len(ws) if len(ws) > 1 else "") for i, ws in items[:30])
+        # the window may reach into tomorrow: a time without a date reads as «today» (a signal on 11.12 was read as «already past»)
+        kogda = lambda w: w.strftime("%H:%M" if w.date() == t.date() else "%d.%m %H:%M")
+        out.append("задачи: " + ", ".join("%s %s%s" % (kogda(ws[0]), i, " ×%d" % len(ws) if len(ws) > 1 else "") for i, ws in items[:30])
                    + (" …ещё %d" % (len(items) - 30) if len(items) > 30 else ""))
     return out
 
