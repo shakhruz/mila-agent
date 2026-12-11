@@ -48,7 +48,7 @@ Needs [Bun](https://bun.sh) and a bot from [@BotFather](https://t.me/BotFather).
 ```
 /plugin marketplace add shakhruz/mila-telegram
 /plugin install mila-telegram@mila
-/telegram:configure <your bot token>
+/mila-telegram:configure <your bot token>
 ```
 
 Then start Claude Code with the channel flag (the plugin is not yet on Anthropic's approved list for `--channels`):
@@ -57,8 +57,8 @@ Then start Claude Code with the channel flag (the plugin is not yet on Anthropic
 claude --dangerously-load-development-channels plugin:mila-telegram@mila
 ```
 
-Write to your bot, get the pairing code, and in the session: `/telegram:access pair <code>`, then
-`/telegram:access policy allowlist`.
+Write to your bot, get the pairing code, and in the session: `/mila-telegram:access pair <code>`, then
+`/mila-telegram:access policy allowlist`.
 
 What we checked on 5 November 2026:
 - adding the marketplace and installing the plugin on a clean Claude Code 2.1.310 home (works);
