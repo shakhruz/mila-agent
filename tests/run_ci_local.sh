@@ -21,7 +21,9 @@ for z in "${zones[@]}"; do
   h="$(mktemp -d)"
   out="$(HOME="$h" TZ="$z" CI=true PYTHONPATH="${PYPATH_EXTRA}${PYTHONPATH:+:$PYTHONPATH}" bash tests/run_all.sh 2>&1)"; r=$?
   printf '%-22s %s\n' "$z" "$(printf '%s\n' "$out" | tail -1)"
-  [ $r -ne 0 ] && { printf '%s\n' "$out" | grep '^❌'; rc=1; }
+  # the failed test AND what exactly failed in it (run_all prints the reason indented under the ❌ line): a test that fails once
+  # in this zone and passes when repeated must leave its reason here — on 11.12 only «итог 65/66» was left
+  [ $r -ne 0 ] && { printf '%s\n' "$out" | grep -E '^❌|^      '; rc=1; }
   rm -rf "$h"
 done
 exit $rc
