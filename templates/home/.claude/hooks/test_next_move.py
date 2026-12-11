@@ -250,5 +250,37 @@ def guard_ownerless(text, buttons=B2, chat="555"):
     except Exception: return False, "", r.returncode
 chk("OWNER_ID не задан, в allowFrom один человек — он владелец: ответ без двух строк — отказ", guard_ownerless("Готово, файл в папке."), True, "Мой ход")
 chk("OWNER_ID не задан: клиентская группа — без двух строк уходит", guard_ownerless("Виктор, вот три примера.", None, chat="-1002"), False)
+# the reasons come in the answer's language: an English answer gets English hints, a Russian one — Russian as before
+EB2 = [[{"label": "Show the draft", "choice": "show", "style": "success"}, {"label": "Not now", "choice": "later"}]]
+EMY = "My move: nothing is running — waiting for you."; EYOU = "Your move: I suggest looking at the draft."
+def chk2(name, good, why=""):
+    global ok, n
+    n += 1; ok += bool(good); print(("✅ " if good else "❌ ") + name + ("" if good else "  ← " + str(why)[:300]))
+def cyr(why): return any("а" <= ch.lower() <= "я" or ch in "ёЁ" for ch in why.replace("Не отправляю: ", ""))
+d, why, _ = guard("The report is ready.", EB2)
+chk2("EN: без двух строк — отказ по-английски, с обеими метками", d and "«My move: …» and «Your move: …»" in why and not cyr(why), why)
+d, why, _ = guard("Done.\nMy move: working on it.\n" + EYOU, EB2)
+chk2("EN: «My move» не из трёх форм — три формы названы по-английски", d and "doing now" in why and "in the Scheduler" in why and "nothing is running" in why and not cyr(why), why)
+d, why, _ = guard("Done.\n" + EMY + "\n" + EYOU, [[{"label": "Show the draft", "choice": "show", "style": "success"}]])
+chk2("EN: одна кнопка — число по-английски", d and "2–3 step buttons (now 1)" in why and not cyr(why), why)
+d, why, _ = guard("Done.\n" + EMY + "\n" + EYOU, [[{"label": "Show the draft", "choice": "show"}, {"label": "Not now", "choice": "later"}]])
+chk2("EN: первая кнопка не зелёная", d and "green (style: success)" in why and not cyr(why), why)
+d, why, _ = guard("Done.\n" + EMY + "\n" + EYOU, [[{"label": "Show the draft", "choice": "show", "style": "success"}, {"label": "Got it", "choice": "ok"}]])
+chk2("EN: пустая кнопка «Got it»", d and "are not buttons" in why and not cyr(why), why)
+d, why, _ = guard("Done.\n" + EMY + "\nYour move: nothing needed.", EB2)
+chk2("EN: «nothing needed» в «Your move»", d and "recommended next step" in why and not cyr(why), why)
+d, why, _ = guard("I'll send the file tomorrow.\n" + EMY + "\n" + EYOU, EB2)
+chk2("EN: обещание со временем без задачи", d and "names no Scheduler job" in why and not cyr(why), why)
+d, why, _ = guard("Done.\nMy move: doing now — " + "very " * 50 + "long.\n" + EYOU, EB2)
+chk2("EN: строка длиннее 200", d and "up to 200 characters" in why and not cyr(why), why)
+d, why, _ = guard("Отчёт is ready, файл report.pdf.", EB2)
+chk2("русский ответ с английскими словами — подсказка русская", d and "Мой ход" in why and "My move: …" not in why, why)
+d, why, _ = guard("Готово.\nМой ход: работаю.\n" + YOU)
+chk2("русские метки — русская подсказка, как раньше", d and "трёх форм" in why and "doing now" not in why, why)
+d, why, _ = guard("Tayyor, fayl papkada.", EB2)
+chk2("узбекский ответ латиницей без меток — английская подсказка (uz-текстов пока нет), не тишина", d and ("My move" in why or "Мой ход" in why), why)
+d, why, _ = guard("Tayyor.\nMening yurishim: ishlayapman.\nSizning yurishingiz: qoralamani ko‘ring.", EB2)
+chk2("узбекские метки — подсказка русская, как раньше (uz ждёт носителя)", d and "трёх форм" in why, why)
+chk("EN: правильный ответ уходит", guard("Done.\n" + EMY + "\n" + EYOU, EB2), False)
 shutil.rmtree(home, ignore_errors=True)
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

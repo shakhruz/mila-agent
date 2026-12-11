@@ -353,6 +353,27 @@ def nm_planner(mine, work):
     return out
 
 
+# The refusal is read by the Mila who wrote the answer. In an English chat she thinks in English: a Russian hint made her send
+# and then fix. The reasons of the two lines come in the answer's language — by the labels she used, else by its letters.
+NM_EN = {
+    "two": "the answer ends with two lines — «My move: …» and «Your move: …» (what I am doing and what I advise you); a part of a long answer ends with «(continued)»",
+    "len": "«My move» and «Your move» — one line each, up to 200 characters",
+    "form": "«My move» is one of three forms: «doing now — …», «in the Scheduler — «job name», comes at …» or «nothing is running — …»",
+    "promise": "the answer promises a time, but «My move» names no Scheduler job — set the job and name it, or drop the promise",
+    "idle": "«nothing needed, moving on» with an empty move tells the owner nothing — «Your move» needs a recommended next step",
+    "count": "under «Your move» — 2–3 step buttons (now %d); the first is the recommended one",
+    "green": "the first button is the recommended step, green (style: success)",
+    "empty": "a button is a step I will take at once; empty «Got it», «Details», «Ok» are not buttons",
+}
+
+
+def nm_english(lines, mark):
+    """is the answer English? By the labels when they are there; else — Latin letters and not a single Cyrillic one."""
+    if mark: return mark == NM_MARK[1]
+    text = "\n".join(lines)
+    return bool(re.search(r"[A-Za-z]{3}", text)) and not re.search(r"[А-Яа-яЁё]", text) and not re.search(r"(?i)\b(?:mening|sizning|yurish)", text)
+
+
 def next_move(body, a, work):
     """reasons why this answer does not end with a proper «Мой ход / Ваш ход» — an empty list when it does."""
     lines = [re.sub(r"\\(.)", r"\1", l).strip(" \t*_•·") for l in body.split("\n")]
@@ -360,25 +381,26 @@ def next_move(body, a, work):
     if not lines: return []
     if NM_CONT.match(lines[-1]): return None        # a part of a long answer: the two lines come in the last part — the caller keeps count
     mark = next((mk for mk in NM_MARK if len(lines) >= 2 and lines[-2].startswith(mk[0]) and lines[-1].startswith(mk[1])), None)
+    en = nm_english(lines, mark)
     if not mark:
-        return ["ответ кончается двумя строками — «Мой ход: …» и «Ваш ход: …» (что делаю я и что советую вам); если это часть длинного ответа — последней строкой «(продолжение следует)»"]
+        return [NM_EN["two"]] if en else ["ответ кончается двумя строками — «Мой ход: …» и «Ваш ход: …» (что делаю я и что советую вам); если это часть длинного ответа — последней строкой «(продолжение следует)»"]
     mine, yours, head = lines[-2][len(mark[0]):].strip(), lines[-1][len(mark[1]):].strip(), "\n".join(lines[:-2])
     out = []
-    if len(mine) > 200 or len(yours) > 200: out.append("«Мой ход» и «Ваш ход» — по одной строке до 200 знаков")
+    if len(mine) > 200 or len(yours) > 200: out.append(NM_EN["len"] if en else "«Мой ход» и «Ваш ход» — по одной строке до 200 знаков")
     form = next((k for k, rx in NM_FORMS if re.match(r"(?i)\W*(?:%s)" % rx, mine)), None)
     if form is None:
-        out.append("«Мой ход» — одна из трёх форм: «делаю сейчас — …», «стоит в Планировщике — «имя задачи», придёт …» или «ничего не запущено — …»")
+        out.append(NM_EN["form"] if en else "«Мой ход» — одна из трёх форм: «делаю сейчас — …», «стоит в Планировщике — «имя задачи», придёт …» или «ничего не запущено — …»")
     if form == 2: out += nm_planner(mine, work)
     if form != 2 and nm_promise(head + "\n" + mine):
-        out.append("в ответе обещание со временем, а в «Моём ходе» нет задачи Планировщика — поставьте задачу и назовите её, или уберите обещание")
+        out.append(NM_EN["promise"] if en else "в ответе обещание со временем, а в «Моём ходе» нет задачи Планировщика — поставьте задачу и назовите её, или уберите обещание")
     if NM_IDLE.search(yours) or (form == 3 and NM_IDLE.search(mine)):
-        out.append("«ничего не нужно, иду дальше» при пустом ходе хозяину непонятно — в «Вашем ходе» нужна рекомендация следующего шага")
+        out.append(NM_EN["idle"] if en else "«ничего не нужно, иду дальше» при пустом ходе хозяину непонятно — в «Вашем ходе» нужна рекомендация следующего шага")
     choices = [b for row in (a.get("buttons") or []) if isinstance(row, list) for b in row if isinstance(b, dict) and b.get("choice")]
     if a.get("multi") is not True:
-        if not 2 <= len(choices) <= 3: out.append("под «Вашим ходом» — 2–3 кнопки-шага (сейчас %d); первая — рекомендуемая" % len(choices))
-        elif choices[0].get("style") != "success": out.append("первая кнопка — рекомендуемый шаг, зелёная (style: success)")
+        if not 2 <= len(choices) <= 3: out.append((NM_EN["count"] if en else "под «Вашим ходом» — 2–3 кнопки-шага (сейчас %d); первая — рекомендуемая") % len(choices))
+        elif choices[0].get("style") != "success": out.append(NM_EN["green"] if en else "первая кнопка — рекомендуемый шаг, зелёная (style: success)")
     if any(NM_EMPTY_BTN.match(str(b.get("label") or "")) for b in choices):
-        out.append("кнопка — шаг, который я сделаю сразу; пустые «Принято», «Подробнее», «Ок» — не кнопки")
+        out.append(NM_EN["empty"] if en else "кнопка — шаг, который я сделаю сразу; пустые «Принято», «Подробнее», «Ок» — не кнопки")
     return out
 
 
