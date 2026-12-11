@@ -417,10 +417,13 @@ def message_recovered(det, tz_name, account=None):
     return [("text", s)]
 
 
-def message_silent(sil, tz_name):
+def message_silent(sil, tz_name, now=None):
+    # the last inbound may be yesterday's: then the time comes with its date (a bare «23:40» reads as «today»)
+    li = sil["last_inbound"]
+    same_day = fmt_date_hm(li, tz_name)[:5] == fmt_date_hm(now or time.time(), tz_name)[:5]
     return [("text", "🟡 Тихо: последнее входящее в %s без ответа %d мин. Признаков лимита в транскрипте "
                      "нет — возможно, сессия занята длинным ходом или стоит мост канала (`mila doctor`)."
-             % (fmt_hm(sil["last_inbound"], tz_name), sil["unanswered_min"]))]
+             % (fmt_hm(li, tz_name) if same_day else fmt_date_hm(li, tz_name), sil["unanswered_min"]))]
 
 
 _MD2 = re.compile(r"([_*\[\]()~`>#+\-=|{}.!\\])")
