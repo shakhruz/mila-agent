@@ -55,11 +55,11 @@ chk("сброс не сегодня — «лимит до 02.12 02:00», с да
 h = hold_with("You've hit your session limit · resets 2:10pm (Asia/Tashkent)", now)
 chk("сброс сегодня — «лимит до 14:10», без даты", h[0] is True and h[2] == "лимит до 14:10", h)
 # «Тихо: последнее входящее в …» — вчерашнее входящее идёт с датой, сегодняшнее — только временем
-def ts(d, h, m): return datetime(2026, 12, d, h, m, tzinfo=T5).timestamp()
+def ts(d, h, m): return datetime(2026, 3, d, h, m, tzinfo=T5).timestamp()      # a fixed day far from any run of this test: «now» must come from the argument
 def tiho(li, now): return lw.message_silent({"last_inbound": li, "unanswered_min": 95}, TZ, now)[0][1]
 chk("тихо: входящее сегодня — «в 08:45», без даты", "входящее в 08:45 без ответа 95 мин" in tiho(ts(11, 8, 45), ts(11, 10, 20)), tiho(ts(11, 8, 45), ts(11, 10, 20)))
-chk("тихо: входящее вчера вечером — с датой «10.12 23:40»", "входящее в 10.12 23:40 без ответа" in tiho(ts(10, 23, 40), ts(11, 1, 15)), tiho(ts(10, 23, 40), ts(11, 1, 15)))
+chk("тихо: входящее вчера вечером — с датой «10.03 23:40»", "входящее в 10.03 23:40 без ответа" in tiho(ts(10, 23, 40), ts(11, 1, 15)), tiho(ts(10, 23, 40), ts(11, 1, 15)))
 chk("тихо: день по поясу хозяина, не UTC (00:30 и 02:00 одного дня в Ташкенте)", "входящее в 00:30 без ответа" in tiho(ts(11, 0, 30), ts(11, 2, 0)))
-chk("тихо: без now берётся текущее время — давнее входящее с датой", "входящее в 10.12 23:40" in lw.message_silent({"last_inbound": ts(10, 23, 40), "unanswered_min": 5}, TZ)[0][1])
+chk("тихо: без now берётся текущее время — давнее входящее с датой", "входящее в 10.03 23:40" in lw.message_silent({"last_inbound": ts(10, 23, 40), "unanswered_min": 5}, TZ)[0][1])
 print(f"итог {ok}/{ok + bad}")
 sys.exit(1 if bad else 0)
