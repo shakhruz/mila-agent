@@ -71,4 +71,15 @@ chk("Mila Agent (посредник согласий): файл — отказ �
 # the hash is of the content at the moment of the request
 e1 = rs.file_entry(good, HOME); put(good, b"%PDF-1.4 other\n"); e2 = rs.file_entry(good, HOME)
 chk("другое содержимое — другой sha256 (служба сверит)", e1["sha256"] != e2["sha256"] and e1["path"] == e2["path"])
+# the card line: name, size, first 8 of the hash — the same formula the service uses
+chk("строка карточки: «📎 имя · размер · начало sha256»; другой файл с тем же именем и размером — другая строка",
+    rs.file_line(e1) == "📎 %s · 1 КБ · %s" % (e1["name"], e1["sha256"][:8]) and rs.file_line(e1) != rs.file_line(e2) and e1["size"] == e2["size"], (rs.file_line(e1), rs.file_line(e2)))
+chk("большой файл — размер в МБ", rs.file_line({"name": "a.pdf", "size": 3 * 1048576, "sha256": "ab" * 32}) == "📎 a.pdf · 3.0 МБ · abababab")
+def fl(path):
+    r = subprocess.run([sys.executable, os.path.join(H, "request_send.py"), "file-line", path], capture_output=True, text=True, env=dict(os.environ, MILA_WORK=W, HOME=HOME))
+    return r.returncode, (r.stdout + r.stderr)
+before = reqs(); kod, out = fl(good)
+chk("команда file-line печатает строку для карточки и ничего не пишет в заявки", kod == 0 and json.loads(out)["line"] == rs.file_line(e2) and reqs() == before, out)
+kod, out = fl(os.path.join(W, "docs", "нет-такого.pdf"))
+chk("file-line для негодного файла — отказ словами, без трассы", kod != 0 and "файл не годится" in out and "Traceback" not in out, out)
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)
