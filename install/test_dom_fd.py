@@ -147,6 +147,28 @@ for mozhno in (["/usr/bin/python3", "/opt/svc/run.py", "--once"], ["/usr/bin/pyt
     check("   своя программа службы и команда в контейнере — можно: %s" % " ".join(mozhno[:4]), D.ne_iz_doma(mozhno, K) == mozhno)
 check("   окружение с путём из дома — отказ: PATH, PYTHONPATH, NODE_PATH, LD_PRELOAD, BASH_ENV, HOME", all(iz(["/usr/bin/true"], env={n: v}) for n, v in (("PATH", hs + "/bin:/usr/bin"), ("PYTHONPATH", hs), ("NODE_PATH", "/opt:" + hs + "/n"), ("LD_PRELOAD", hs + "/x.so"), ("BASH_ENV", hs + "/.bashrc"), ("HOME", hs))))
 check("   путь дома в любой переменной окружения — отказ; чистое окружение — можно", iz(["/usr/bin/true"], env={"LYUBAYA": "--config " + hs + "/c.json"}) and not iz(["/usr/bin/true"], env=D.okruzhenie()) and not iz(["/usr/bin/true"], env={"PYTHONPATH": "/opt/svc"}))
+# Дом назван другим написанием пути (ссылка на пути к домам; на macOS так всегда: /var → /private/var, tmp лежит под ссылкой).
+# Строка-аргумент и окружение сверялись с домом ТЕКСТОМ, по раскрытому пути, — нераскрытое написание проходило мимо.
+T3 = tempfile.mkdtemp(prefix="domfd-ssylka-"); atexit.register(shutil.rmtree, T3, True)      # ссылка лежит ВНЕ папки домов
+ks = os.path.join(T3, "doma-po-ssylke"); os.symlink(os.path.dirname(hs), ks); hs2 = os.path.join(ks, os.path.basename(hs))
+def iz2(argv, korni, **kw): return otkaz(D.ne_iz_doma, argv, korni, **kw) == "iz_doma"
+for nazv, korni, h in (("дома названы раскрытым путём, в строке — путь через ссылку", K, hs2), ("дома названы через ссылку, в строке — раскрытый путь", [ks], os.path.realpath(hs)),
+                       ("и дома, и строка — через ссылку", [ks], hs2), ("один дом через ссылку, в строке — он же через ссылку", [hs2], hs2)):
+    check("   %s: строка-аргумент — отказ" % nazv, iz2(["/usr/bin/logger", "смотри " + h + "/x.txt"], korni) and iz2(["/usr/bin/find", "/opt:" + h], korni)
+          and iz2(["/usr/bin/podman", "exec", "x", "sh", "-c", "cat " + h + "/a"], korni) and iz2(["/usr/bin/logger", "дом " + h], korni))
+    check("   %s: любая переменная окружения — отказ" % nazv, iz2(["/usr/bin/true"], korni, env={"LYUBAYA": "--config " + h + "/c.json"}) and iz2(["/usr/bin/true"], korni, env={"LYUBAYA": "дом=" + h}))
+check("   ссылка извне на файл дома внутри строки-аргумента и в окружении — отказ", iz2(["/usr/bin/logger", "запусти " + os.path.join(T, "skript-ssylka.py") + " сейчас"], [hs])
+      and iz2(["/usr/bin/true"], [hs], env={"LYUBAYA": "-f " + os.path.join(T, "skript-ssylka.py")}))
+check("   строки без пути в дом по-прежнему можно: чужие пути, знаки вокруг пути, похожее начало имени",
+      not iz2(["/usr/bin/logger", "смотри /opt/svc/x.txt, (/usr/bin/env); '/etc/hosts' \"/opt/a\" a=/opt/b|/opt/c"], K) and not iz2(["/usr/bin/logger", "папка " + os.path.dirname(hs) + "-drugaya/x"], [hs])
+      and not iz2(["/usr/bin/true"], K, env={"LYUBAYA": "--config /opt/svc/c.json", "PUSTO": ""}))
+check("   путь дома в скобках, кавычках и после знака «=» внутри строки — отказ", all(iz2(["/usr/bin/logger", x], K) for x in ("(" + hs2 + "/a)", "'" + hs2 + "/a'", "x=" + hs2 + "/a;y", "a|" + hs2)))
+check("   сам дом через ссылку в скобках и кавычках, и после «путь=»: знак вокруг пути не прячет дом", all(iz2(["/usr/bin/logger", x], [hs]) for x in ("(" + hs2 + ")", "'" + hs2 + "'", '"' + hs2 + '"', "--map=/opt/a=" + hs2 + "/x", "<" + hs2 + ">", "a&" + hs2 + "|b")))
+hp = os.path.join(T3, "dom s probelom (1)"); os.makedirs(hp)
+check("   дом с пробелом и скобкой в имени: путь из строки по кускам не собрать — ловит сверка текстом", iz2(["/usr/bin/logger", "смотри " + hp + "/x.txt"], [hp]) and iz2(["/usr/bin/true"], [hp], env={"LYUBAYA": "-f " + hp + "/c.json"}))
+hps = os.path.join(ks, os.path.basename(hs), "papka s probelom (2)"); os.makedirs(hps)
+check("   папка дома с пробелом и скобкой, названная через ссылку, — отказ: путь собирается по кускам строки", iz2(["/usr/bin/logger", "смотри " + hps + "/x.txt сейчас"], K) and iz2(["/usr/bin/true"], K, env={"LYUBAYA": "-f '" + hps + "/c.json'"}))
+check("   строка, в которой кусков-путей больше, чем можно проверить, — отказ, а не пропуск", iz2(["/usr/bin/logger", " ".join(["/opt/a"] * 200)], K) and not iz2(["/usr/bin/logger", " ".join(["/opt/a"] * 20)], K))
 check("   текущая папка в доме — отказ; вне дома — можно", iz(["/usr/bin/true"], cwd=hs + "/work") and not iz(["/usr/bin/true"], cwd="/"))
 check("   чистое окружение: системный PATH и язык, из окружения службы ничего; добавки — только строки", set(D.okruzhenie()) == {"PATH", "LANG"} and "/home" not in D.okruzhenie()["PATH"] and D.okruzhenie({"A": "1", "B": 2}) .get("A") == "1" and "B" not in D.okruzhenie({"A": "1", "B": 2}))
 check("   без списка домов и с пустым аргументом — отказ, а не молчаливое «можно»", otkaz(D.ne_iz_doma, ["/usr/bin/true"], []) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", ""], K) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", 5], K) == "iz_doma")

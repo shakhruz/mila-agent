@@ -21,6 +21,7 @@
 """
 import errno
 import os
+import re
 import stat
 import string
 
@@ -280,7 +281,34 @@ def _upominaet_dom(arg, korni):
         return True
     if "=" in arg and os.path.isabs(arg.split("=", 1)[1]) and _v_dome(arg.split("=", 1)[1], korni):
         return True
-    return any((k + "/") in arg or arg.endswith(k) or (k + " ") in arg or (k + ":") in arg for k in korni)
+    return _stroka_s_domom(arg, korni)
+
+
+_KRAJ_PUTI = re.compile(r"[\s:;,'\"=()<>|&]")
+_PROB_PREDEL = 4000                                        # сколько кусков одной строки раскрываем, не больше
+
+
+def _stroka_s_domom(s, korni):
+    """Назван ли в строке путь дома — в любом написании. Сверка текстом с раскрытым путём дома ловит только одно написание:
+    дом, названный через ссылку на пути (/var → /private/var на macOS, /home → /data/home), и ссылка извне на файл дома
+    проходили мимо. Поэтому куски строки, похожие на путь, раскрываются и сверяются как пути: от каждого «/» в начале
+    куска до каждого знака-границы дальше (пробел, кавычка, скобка, «:», «=»…) и до конца строки — так находится и дом,
+    в имени которого есть пробел или скобка. Строка, в которой кусков больше предела, — отказ: проверить её нечем."""
+    if any((k + "/") in s or s.endswith(k) or (k + " ") in s or (k + ":") in s for k in korni):
+        return True
+    kraya = [m.start() for m in _KRAJ_PUTI.finditer(s)] + [len(s)]
+    nachala = [n for n in range(len(s)) if s[n] == "/" and (n == 0 or _KRAJ_PUTI.match(s[n - 1]))]
+    prob = 0
+    for n in nachala:
+        for k in kraya:
+            if k <= n:
+                continue
+            prob += 1
+            if prob > _PROB_PREDEL:
+                return True
+            if _v_dome(s[n:k], korni):
+                return True
+    return False
 
 
 def _programma(argv):
@@ -377,7 +405,7 @@ def ne_iz_doma(argv, korni_domov, env=None, cwd=None, razresheno=None):
             v = env.get(name)
             if isinstance(v, str) and any(_v_dome(ch, korni) for ch in v.replace(" ", ":").split(":") if ch.startswith("/")):
                 raise Otkaz("iz_doma")
-        if any(isinstance(v, str) and any((k + "/") in v or v == k for k in korni) for v in env.values()):
+        if any(isinstance(v, str) and (v in korni or _stroka_s_domom(v, korni)) for v in env.values()):
             raise Otkaz("iz_doma")
     return list(argv)
 
