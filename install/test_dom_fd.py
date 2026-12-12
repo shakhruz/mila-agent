@@ -169,6 +169,10 @@ check("   дом с пробелом и скобкой в имени: путь �
 hps = os.path.join(ks, os.path.basename(hs), "papka s probelom (2)"); os.makedirs(hps)
 check("   папка дома с пробелом и скобкой, названная через ссылку, — отказ: путь собирается по кускам строки", iz2(["/usr/bin/logger", "смотри " + hps + "/x.txt сейчас"], K) and iz2(["/usr/bin/true"], K, env={"LYUBAYA": "-f '" + hps + "/c.json'"}))
 check("   строка, в которой кусков-путей больше, чем можно проверить, — отказ, а не пропуск", iz2(["/usr/bin/logger", " ".join(["/opt/a"] * 200)], K) and not iz2(["/usr/bin/logger", " ".join(["/opt/a"] * 20)], K))
+check("   путь дома через ссылку, приклеенный к ключу или знаку: -o/путь, -I/путь, @/путь, ключ/путь — отказ (и в окружении)",
+      all(iz2(["/usr/bin/curl", x], [hs]) for x in ("-o" + hs2 + "/x", "-I" + hs2, "@" + hs2 + "/d.json", "--out" + hs2 + "/x", "file://" + hs2 + "/x", "x" + hs2 + "/y"))
+      and iz2(["/usr/bin/true"], [hs], env={"LYUBAYA": "-d @" + hs2 + "/d.json"}))
+check("   приклеенный путь НЕ в дом и относительный путь — по-прежнему можно", not iz2(["/usr/bin/curl", "-o/opt/svc/x", "-I/usr/include", "@/opt/d.json", "work/x/y", "a/b"], [hs]))
 check("   текущая папка в доме — отказ; вне дома — можно", iz(["/usr/bin/true"], cwd=hs + "/work") and not iz(["/usr/bin/true"], cwd="/"))
 check("   чистое окружение: системный PATH и язык, из окружения службы ничего; добавки — только строки", set(D.okruzhenie()) == {"PATH", "LANG"} and "/home" not in D.okruzhenie()["PATH"] and D.okruzhenie({"A": "1", "B": 2}) .get("A") == "1" and "B" not in D.okruzhenie({"A": "1", "B": 2}))
 check("   без списка домов и с пустым аргументом — отказ, а не молчаливое «можно»", otkaz(D.ne_iz_doma, ["/usr/bin/true"], []) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", ""], K) == "iz_doma" and otkaz(D.ne_iz_doma, ["/usr/bin/true", 5], K) == "iz_doma")
