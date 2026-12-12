@@ -3,6 +3,7 @@
 bot-send-gate (токен бота оператора живёт на хосте, не у меня). Без нажатия ✅ хозяина заявку не пишет.
   request_send.py personal --operator <slug> --to <id|@username> --text "…" --card <card_id> --choice <choice>
   request_send.py broadcast --operator <slug> --segment "<сегмент>" | --to id1,id2 --text "…" --card <card_id> --choice <choice>
+  file-line <путь>                            — строка файла для карточки ✅ («📎 имя · размер · начало sha256»): ставится на карточку как есть.
   personal --file <путь>                      — вместе с текстом уйдёт один файл (PDF, таблица): текст станет подписью (до 1024 знаков).
                                                 Файл — обычный, внутри дома, не ссылка, до 20 МБ. В заявку пишутся путь от дома, размер и sha256:
                                                 служба отправит только тот файл, что был на момент заявки (подменили после ✅ — отказ).
@@ -93,6 +94,14 @@ def via_proxy(a, text):
     sys.exit(0 if res.get("ok") else 1)
 
 
+def file_line(entry):
+    """The line the owner's ✅ card must carry for this file: «📎 name · size · first 8 of sha256». The service computes the same
+    line from the request and refuses when the card does not carry it — the owner approves the text AND this very file."""
+    size = entry["size"]
+    razmer = "%.1f МБ" % (size / 1048576) if size >= 1048576 else "%d КБ" % max(1, round(size / 1024))
+    return "📎 %s · %s · %s" % (entry["name"], razmer, entry["sha256"][:8])
+
+
 def main():
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     for k in ("personal", "broadcast"):
@@ -103,7 +112,12 @@ def main():
         if k == "broadcast": p.add_argument("--segment", default="")
         else: p.add_argument("--file", default="", help="один файл внутри дома, до 20 МБ; текст станет подписью (до 1024)")
     s = sp.add_parser("status"); s.add_argument("id")
+    fl = sp.add_parser("file-line", help="строка файла для карточки ✅ — ставится на карточку как есть"); fl.add_argument("path")
     a = ap.parse_args()
+    if a.cmd == "file-line":
+        try: e = file_entry(a.path)
+        except ValueError as ex: sys.exit(json.dumps({"error": "файл не годится: %s" % ex}, ensure_ascii=False))
+        print(json.dumps({"line": file_line(e), "file": e["name"]}, ensure_ascii=False)); return
     if a.cmd == "status":
         r = os.path.join(OUT, a.id + ".result.json")
         print(open(r).read() if os.path.exists(r) else json.dumps({"status": "ждёт службу", "id": a.id}, ensure_ascii=False)); return
