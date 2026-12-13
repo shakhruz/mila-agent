@@ -94,6 +94,27 @@ def jlog(rec):
     open(JOURNAL, "a").write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
+ADMIN_INBOX = os.environ.get("MILA_SENIOR_INBOX") or os.path.join(WORK, "inbox", "to-admin.jsonl")
+
+
+def tell_admin_hooks_left(names, version, newdir):
+    """A hook the update left as it stands (edited in this home) keeps the home on its own guard while the release brings a new
+    one. One line to the administrator's inbox of this home, so it does not pass in silence. The folder must already exist
+    (a home without the channel gets nothing written); the same way guard_check.py speaks. → True when the line is written."""
+    names = [str(n) for n in names if n][:20]
+    if not names or not os.path.isdir(os.path.dirname(ADMIN_INBOX)): return False
+    rec = {"id": "%s-hooks-left" % time.strftime("%Y-%m-%dT%H:%M:%S"), "ts": time.strftime("%Y-%m-%dT%H:%M%z"), "kind": "alert", "status": "open",
+           "agent": os.environ.get("MILA_AGENT", ""),
+           "text": "Обновление до %s: крючок остался местным: %s. Дом живёт со своей правкой, новый из выпуска лежит рядом: %s"
+                   % (str(version or "?")[:20], ", ".join(names), newdir)}
+    try:
+        fd = os.open(ADMIN_INBOX, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f: f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        return True
+    except OSError as e:
+        soft_err("hooks-left", e); return False
+
+
 def soft_err(where, e):
     """Сбой, после которого идём дальше, — не молча: строка в журнал. Сам журнал не пишется — не падаем."""
     try: jlog({"event": "error", "where": where, "error": ("%s: %s" % (type(e).__name__, e))[:200]})
@@ -962,10 +983,14 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
     jlog({"event": "update", "tag": tag, "version": m.get("version"), "yes": yes, "backup": b, "snapshot": snap, "added": added, "touched": touched,
           "updated": [r["name"] for r in todo if r["cur"] is not None], "new_beside": [r["name"] for r in side],
           "renamed": {r["name"]: ren[r["name"]] for r in rows if r["name"] in ren and r["cur"] is not None}, "renamed_kept_edit": [r["name"] for r in kept]})
+    hooks_left = [r["name"] for r in side if "/hooks/" in r["dst"].replace(os.sep, "/")]
+    told = tell_admin_hooks_left(hooks_left, m.get("version"), newdir)
     return {"ok": True, "version": m.get("version"), "obnovleno": [r["name"] for r in todo if r["cur"] is not None],
             "dobavleno": [r["name"] for r in todo if r["cur"] is None], "vasha_pravka_new_v": newdir if side or kept else "", "backup": b,
             # what stayed as it stands in the home (the owner's edit or a first-compare difference): the new release file lies beside, in new/<tag>/
             "ostavlen_mestnyj": [r["name"] for r in side],
+            # a hook among them means this home keeps living with its own (maybe older) guard: one line to the administrator's inbox
+            "kryuchki_mestnye": hooks_left, "starshej_skazano": told,
             "pereimenovano": {r["name"]: ren[r["name"]] for r in rows if r["name"] in ren and r["cur"] is not None},
             "pravka_starogo_imeni": [os.path.join(newdir, "было-" + r["name"]) for r in kept]}
 
