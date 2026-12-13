@@ -964,6 +964,8 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
           "renamed": {r["name"]: ren[r["name"]] for r in rows if r["name"] in ren and r["cur"] is not None}, "renamed_kept_edit": [r["name"] for r in kept]})
     return {"ok": True, "version": m.get("version"), "obnovleno": [r["name"] for r in todo if r["cur"] is not None],
             "dobavleno": [r["name"] for r in todo if r["cur"] is None], "vasha_pravka_new_v": newdir if side or kept else "", "backup": b,
+            # what stayed as it stands in the home (the owner's edit or a first-compare difference): the new release file lies beside, in new/<tag>/
+            "ostavlen_mestnyj": [r["name"] for r in side],
             "pereimenovano": {r["name"]: ren[r["name"]] for r in rows if r["name"] in ren and r["cur"] is not None},
             "pravka_starogo_imeni": [os.path.join(newdir, "было-" + r["name"]) for r in kept]}
 
