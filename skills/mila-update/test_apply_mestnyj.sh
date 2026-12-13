@@ -38,7 +38,8 @@ chk "новая версия правленого файла лежит рядо
 chk "первая установка (ничего не оставлено): строки администратору нет" "[ $PUSTO0 = da ] && [ \"\$(skaz $T/a0.json)\" = 'False ' ]"
 chk "крючок остался местным: в отчёте он назван отдельно и сказано, что администратору написано" "skaz $T/a1.json | grep -q '^True .*session-start.py'"
 chk "в ящике администратора ровно одна строка: вид alert, имя крючка, версия и папка с новой версией" "[ \$(wc -l < $INB) -eq 1 ] && python3 -c \"import json,sys; r=json.loads(open(sys.argv[1]).read()); assert r['kind']=='alert' and 'session-start.py' in r['text'] and 'secret-guard' not in r['text'] and sys.argv[2] in r['text'] and 'крючок остался местным' in r['text']\" $INB $NEWV"
-chk "файл ящика — только владельцу (600)" "[ \"\$(stat -c %a $INB)\" = 600 ]"
+# rights through python: «stat -c» is GNU only, macOS has «stat -f» (13.12: this very check went red on macOS)
+chk "файл ящика — только владельцу (600)" "python3 -c 'import os, stat, sys; sys.exit(0 if stat.S_IMODE(os.stat(sys.argv[1]).st_mode) == 0o600 else 1)' $INB"
 # an edited file that is NOT a hook: named in the report, no line to the administrator
 printf '\n# local edit\n' >> "$CLAUDE_CONFIG_DIR/skills/mila-update/SKILL.md"
 python3 - "$T/rel" <<'PY'
