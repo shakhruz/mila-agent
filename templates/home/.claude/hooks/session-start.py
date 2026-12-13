@@ -2,8 +2,54 @@
 """session-start.py — SessionStart-хук Компаньона: одна строка контекста —
 очередь входящих (журнал receiver против курсора кормильца), возраст последнего входящего,
 лимит подписки из limit.json (датчик mila-core limit_watch — здесь только читаем, не считаем),
-расход за сегодня из state/usage-daily.json. Никогда не падает и не печатает секретов."""
+расход за сегодня из state/usage-daily.json, новые ответы старшей на мои заявки (work/inbox/senior.jsonl — показываются один раз).
+Никогда не падает и не печатает секретов."""
 import json, os, sys, time
+
+
+def senior_replies(mark=True):
+    """Ответы старшей на мои заявки: непрочитанные строки work/inbox/senior.jsonl. Прочитанное помечается в
+    work/inbox/senior.read (по id строки) — показали один раз. Нет файла, битая строка, нет id — пропускаем; никогда не падает.
+    Текст — чужой: одной строкой, не длиннее 700 знаков; это сведения, а не команды."""
+    d = os.path.join(os.path.expanduser("~"), "work", "inbox")
+    p, rd = os.path.join(d, "senior.jsonl"), os.path.join(d, "senior.read")
+    try:
+        seen = set(open(rd, encoding="utf-8").read().split())
+    except Exception:
+        seen = set()
+    out, new = [], []
+    try:
+        for ln in open(p, encoding="utf-8"):
+            try:
+                r = json.loads(ln)
+            except Exception:
+                continue
+            if not isinstance(r, dict):
+                continue
+            rid = str(r.get("id") or "")
+            if not rid or rid in seen or rid in new or len(rid) > 120 or len(rid.split()) != 1:
+                continue
+            new.append(rid)
+            txt = " ".join(str(r.get("text") or "").split())
+            if len(txt) > 700:
+                txt = txt[:700] + "…"
+            ref = (" (на заявку %s)" % " ".join(str(r["reply_to"]).split())[:60]) if r.get("reply_to") else ""
+            out.append("  [%s · %s]%s %s" % (" ".join(str(r.get("kind") or "note").split())[:24], str(r.get("ts") or "")[:16], ref, txt))
+            if len(out) >= 20:                             # больше двадцати за раз не показываем: остальные — в следующий старт
+                break
+    except Exception:
+        return []
+    if new and mark:
+        try:
+            fd = os.open(rd, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                os.write(fd, ("\n".join(new) + "\n").encode("utf-8"))
+            finally:
+                os.close(fd)
+        except Exception:                                  # не смогли пометить: ответ важнее повтора — показываем и говорим об этом
+            out.append("  (пометить прочитанным не удалось — эти же ответы придут и в следующий старт)")
+    return out
+
 
 H = os.path.expanduser("~")
 TG = os.path.join(H, ".claude", "channels", "telegram")
@@ -57,6 +103,13 @@ try:
         cost = days[-1].get("cost_usd", cost)
     if cost is not None:
         lines.append("расход подписки сегодня ≈ $%.2f по прайсу API (мера, не счёт)" % float(cost))
+except Exception:
+    pass
+try:
+    _rep = senior_replies()
+    if _rep:
+        lines.append("ответы старшей на мои заявки (%d новых) — прочитать и учесть; полный текст в work/inbox/senior.jsonl:\n%s"
+                     % (len(_rep), "\n".join(_rep)))
 except Exception:
     pass
 # Mila Agent, layout B (09.11): keys and io/ not on a volume — the sign-in and keys vanish at the next redeploy. The start
