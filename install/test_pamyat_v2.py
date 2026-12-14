@@ -194,4 +194,38 @@ check("   очищенный файл удалили — из пустых уш�
 r9 = subprocess.run([sys.executable, os.path.join(H, "pamyat_zhurnal.py"), "status"], capture_output=True, text=True, env=env9); s9 = json.loads(r9.stdout)
 check("   status без пустых — ни числа, ни строки", "empty" not in s9 and "empty_note" not in s9, s9)
 
+# ── поиск противоречий на большом журнале: тот же ответ, работа — по числу событий, а не карточки × события ──
+HP = P.Hub(os.path.join(T, "prot", "hub")); PA, PB = dev("mac-p", "prot"), dev("srv-p", "prot")
+for i in range(300):
+    put(PA, "k/kart-%03d.md" % i, card("Карточка %d — исходный текст\n" % i))
+PA.sync(HP); PB.sync(HP)
+for i in (7, 150, 299):                                   # обе стороны правят одну карточку до обмена — противоречие
+    put(PA, "k/kart-%03d.md" % i, card("Карточка %d — правка с Мака\n" % i)); put(PB, "k/kart-%03d.md" % i, card("Карточка %d — правка с сервера\n" % i))
+put(PA, "k/kart-010.md", card("Карточка 10 — правка только с Мака\n"))                                     # обычная правка — не противоречие
+put(PA, "k/kart-020.md", card("Карточка 20 — одинаково\n")); put(PB, "k/kart-020.md", card("Карточка 20 — одинаково\n"))   # одинаковый текст — не противоречие
+PA.sync(HP); PB.sync(HP); PA.sync(HP)
+def obrazec(d):
+    """Прежний поиск — по всему журналу на каждый ключ: образец ответа."""
+    evs = d.events(); out = {}
+    for key, e in d._last(evs).items():
+        if e["kind"] != "card":
+            continue
+        r = [x for x in evs if x["key"] == key and x["kind"] == "card" and x["id"] != e["id"] and P.sup(x) == P.sup(e) and x["device"] != e["device"] and x["text"] and P.sha(x["text"]) != P.sha(e["text"])]
+        if r:
+            out[key] = sorted({e["device"]} | {x["device"] for x in r})
+    return out
+zhdu = {"k/kart-%03d.md" % i: ["mac-p", "srv-p"] for i in (7, 150, 299)}
+check("П. 300 карточек, три противоречия, одна обычная правка, одна одинаковая: список противоречий — ровно три, как у прежнего поиска", PA.protivorechiya() == zhdu == obrazec(PA) and PB.protivorechiya() == zhdu, (PA.protivorechiya(), obrazec(PA)))
+class Schet(list):
+    """Журнал, который считает, сколько раз его прошли целиком."""
+    prohodov = 0
+    def __iter__(self):
+        Schet.prohodov += 1; return list.__iter__(self)
+zh = Schet(PA.events()); PA.events = lambda: zh
+try:
+    Schet.prohodov = 0; otvet = PA.protivorechiya(); prohodov = Schet.prohodov
+finally:
+    del PA.events
+check("   журнал при поиске проходится считаные разы, а не заново на каждую карточку (проходов %d при %d карточках)" % (prohodov, 300), otvet == zhdu and 0 < prohodov <= 5, prohodov)
+
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

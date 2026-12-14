@@ -501,10 +501,14 @@ class Device:
     def protivorechiya(self):
         """key → устройства, чьи версии карточки спорят (две версии без ссылки друг на друга), по текущему журналу."""
         evs = self.events(); last = self._last(evs); out = {}
+        po_klyuchu = {}                                # карточки по ключу — один проход: поиск по всему журналу на каждый ключ был
+        for x in evs:                                  # квадратичным (5000 карточек — 2 с на каждый круг обмена, замер 14.12)
+            if x["kind"] == "card":
+                po_klyuchu.setdefault(x["key"], []).append(x)
         for key, e in last.items():
             if e["kind"] != "card":
                 continue
-            r = [x for x in evs if x["key"] == key and x["kind"] == "card" and x["id"] != e["id"] and sup(x) == sup(e)
+            r = [x for x in po_klyuchu.get(key, ()) if x["id"] != e["id"] and sup(x) == sup(e)
                  and x["device"] != e["device"] and x["text"] and sha(x["text"]) != sha(e["text"])]
             if r:
                 out[key] = sorted({e["device"]} | {x["device"] for x in r})
