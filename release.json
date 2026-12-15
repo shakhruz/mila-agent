@@ -255,6 +255,34 @@
     },
     {
       "event": "PreToolUse",
+      "matcher": "CronCreate",
+      "key": "hooks/cron-guard.py",
+      "file": "{claude}/hooks/cron-guard.py",
+      "control": {
+        "deny": {
+          "tool_name": "CronCreate",
+          "tool_input": {
+            "cron": "17 9 * * *",
+            "prompt": "x",
+            "durable": true
+          }
+        },
+        "allow": {
+          "tool_name": "CronCreate",
+          "tool_input": {
+            "cron": "17 9 * * *",
+            "prompt": "x"
+          }
+        }
+      },
+      "hook": {
+        "type": "command",
+        "command": "python3 $HOME/.claude/hooks/cron-guard.py",
+        "timeout": 20
+      }
+    },
+    {
+      "event": "PreToolUse",
       "key": "hooks/hod-stream.py",
       "file": "{claude}/hooks/hod-stream.py",
       "hook": {

@@ -217,7 +217,7 @@ for f in reply-required.py pd-mask.py; do
   GUARDS_N=$((GUARDS_N + 1))
 done
 # сторож отправки и журнал обещаний — у self-host тоже из коробки
-for f in send-guard.py done-guard.py secret-guard.py skill-hint.py hod-stream.py; do
+for f in send-guard.py done-guard.py secret-guard.py cron-guard.py skill-hint.py hod-stream.py; do
   install_file "$ROOT/templates/home/.claude/hooks/$f" "$HOOK_DIR/$f" "$f"
   run chmod 755 "$HOOK_DIR/$f"
   say "hook → $HOOK_DIR/$f"
@@ -778,6 +778,10 @@ for _r in ('Read(~/.mila-auth/**)', 'Edit(~/.mila-auth/**)', 'Read(~/work/secret
     if _r not in _deny:
         _deny.append(_r)
         if ('_env', None) not in ck_missing: ck_missing.append(('_env', None))
+# cron-guard: сохранённый крон CronCreate (durable) не переживает обновления и смены входа — отказ с подсказкой Планировщика
+cg = 'python3 ' + os.path.join(cfg_dir, 'hooks', 'cron-guard.py')
+if not any('cron-guard.py' in json.dumps(x) for x in hooks.get('PreToolUse', [])):
+    ck_missing.append(('PreToolUse', {'matcher': 'CronCreate', 'hooks': [{'type': 'command', 'command': cg}]}))
 # skill-hint: одно короткое слово в личке владельца («пульт») → подсказка навыка; отдельной записью UserPromptSubmit
 sh = 'python3 ' + os.path.join(cfg_dir, 'hooks', 'skill-hint.py')
 if not any('skill-hint.py' in json.dumps(x) for x in hooks.get('UserPromptSubmit', [])):

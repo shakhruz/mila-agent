@@ -133,8 +133,8 @@ chk "settings.json не JSON — на экране ✗ с причиной и ч
 nocyr() { python3 -c "import re,sys; sys.exit(1 if any(re.search('[Ѐ-ӿ]', l) for l in open(sys.argv[1], encoding='utf-8') if 'hello' not in l) else 0)" "$1"; }
 HOME="$T/home" CLAUDE_CONFIG_DIR="$T/home/.claude" MILA_OWNER_ID=$OID PATH=/usr/bin:/bin:/usr/local/bin bash "$REPO/install/install.sh" > "$T/again.out" 2>&1
 NSK=$(ls -d $REPO/skills/*/ | wc -l | tr -d ' ')
-NHK=0; for f in telegram-inbox-feed crons-keeper reply-required pd-mask send-guard done-guard secret-guard skill-hint hod-stream; do [ -x $T/home/.claude/hooks/$f.py ] && NHK=$((NHK+1)); done
-chk "число навыков на экране = числу навыков набора; стражей = числу файлов хуков в доме (9)" "grep -q \"✓ $NSK skills\" $T/again.out && [ $NHK -eq 9 ] && grep -q \"✓ $NHK guardians\" $T/again.out"
+NHK=0; for f in telegram-inbox-feed crons-keeper reply-required pd-mask send-guard done-guard secret-guard cron-guard skill-hint hod-stream; do [ -x $T/home/.claude/hooks/$f.py ] && NHK=$((NHK+1)); done
+chk "число навыков на экране = числу навыков набора; стражей = числу файлов хуков в доме (10)" "grep -q \"✓ $NSK skills\" $T/again.out && [ $NHK -eq 10 ] && grep -q \"✓ $NHK guardians\" $T/again.out"
 chk "экран повторной установки: без построчных фактов, без кириллицы (кроме приветствия), короткий" "! grep -q 'unchanged, no copy needed' $T/again.out && ! grep -q 'hook → ' $T/again.out && nocyr $T/again.out && [ \$(wc -l < $T/again.out) -le 30 ]"
 LOGH=$T/home/.claude/mila-install.log
 chk "журнал: есть, права 600, построчные факты внутри, перезаписан (одно «Mila installer»)" "python3 -c \"import os,sys; sys.exit(0 if os.stat(sys.argv[1]).st_mode & 0o777 == 0o600 else 1)\" $LOGH && grep -q 'hook → ' $LOGH && grep -q 'unchanged, no copy needed' $LOGH && [ \$(grep -c '^Mila installer' $LOGH) -eq 1 ]"

@@ -72,6 +72,16 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "CronCreate",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 $HOME/.claude/hooks/cron-guard.py",
+            "timeout": 20
+          }
+        ]
       }
     ],
     "PostToolUse": [
