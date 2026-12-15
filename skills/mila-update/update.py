@@ -970,7 +970,7 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
     grd = connect_guards(src, tag, back=take)   # недостающие сторожа ядра — только дописать, свои хуки дома не трогаю; снятых хозяином не возвращаю
     seen = sorted(seen | wired_guards(src))     # подключён сейчас — запомнить: позже снимет хозяин — это его решение, а не «ещё не подключали»
     copies = dict(load_version().get("guard_copies") or {}); copies.update(keep_guard_copies(src, rows))   # релизные копии обязательных сторожей — для самопочинки
-    touched_extra = [mig] if mig else []   # settings.json сюда не идёт: он сохраняет свои права (600), читаемым для копии не делаю
+    touched_extra = [mig] if mig else []   # settings.json — в журнал «тронуто», но НЕ в «сделать читаемым»: он сохраняет свои права (600)
     files = dict(load_version().get("files", {}))
     for r in rows:
         if r in todo or r["state"] == "как есть": files[r["dst"]] = r["new"]
@@ -979,7 +979,8 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
                "sha": sha_, "source": src_label or REPO, "files": files, "snapshot": snap, "snapshot_ts": time.time(), "guards": seen, "deny": sorted(seen_deny | wired_deny(src)),
                "guard_copies": copies, "guards_required": sorted(required_guards(src)), "guard_controls": guard_controls(src), "guard_zones": guard_zones(src)}, open(VERSION, "w"), ensure_ascii=False, indent=1)
     touched = [r["dst"] for r in todo] + [os.path.join(newdir, r["name"]) for r in side] + [os.path.join(newdir, "было-" + r["name"]) for r in kept] + [VERSION] + touched_extra
-    for q in touched: readable(q)
+    for q in touched:
+        if q != mig: readable(q)                # настройки дома читаемыми для группы и прочих не делаю: в них окружение дома
     if side or kept:   # путь до new/<тег> — только сами каталоги (go+rx), не всё содержимое STATE (журнал и бэкапы не открываем)
         for q in (STATE, os.path.join(STATE, "new")): readable(q, deep=False)
         readable(newdir)

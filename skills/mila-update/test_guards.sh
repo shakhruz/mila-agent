@@ -201,7 +201,7 @@ cp "$REPO"/templates/home/.claude/hooks/*.py "$B/.claude/hooks/"; for f in teleg
 cp "$REPO"/skills/mila-tasks/hooks/*.py "$B/.claude/skills/mila-tasks/hooks/"
 printf '{"env": {"X": "1"}, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "python3 %s/.claude/hooks/session-start.py"}]}], "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "%s/.claude/hooks/telegram-inbox-feed.py"}]}]}}' "$B" "$B" > "$B/.claude/settings.json"
 python3 -I "$REPO/tests/fixtures/hooks_sync_1_7_14.py" --home "$B" --guards > "$T/b0.json"
-cp "$B/.claude/settings.json" "$T/b1"
+chmod 600 "$B/.claude/settings.json"; cp -p "$B/.claude/settings.json" "$T/b1"
 UB="env HOME=$B CLAUDE_CONFIG_DIR=$B/.claude MILA_WORK=$B/work python3 $HERE/update.py"
 $UB plan --src "$T/rel" > "$T/pb.txt" 2>&1
 chk "прежний hooks_sync записал 15 строк (13 сторожей и 2 mila-tasks) и 4 запрета" "python3 -c \"import json,sys; a=json.load(open('$T/b0.json'))['added']; sys.exit(0 if len([x for x in a if not x.startswith('deny')]) == 15 and len([x for x in a if x.startswith('deny')]) == 4 else 1)\""
@@ -219,6 +219,7 @@ for ga, gb in zip(a['hooks']['PreToolUse'], b['hooks']['PreToolUse']):
             zakryty.append(hb.pop('onFailure') and hb['command'].split('/')[-1])
 sys.exit(0 if json.dumps(a, ensure_ascii=False) == json.dumps(b, ensure_ascii=False) and list(a) == list(b) and sorted(zakryty) == ['done-guard.py', 'secret-guard.py'] and 'guard_check.py --hook' in new['hooks'][0]['command'] and new['matcher'] == 'Write|Edit|MultiEdit' else 1)
 PY"
+chk "перенос настроек при обновлении (сторожам дописан block) НЕ открывает settings.json группе и прочим: права те же 600" "[ \"\$(stat -c %a $B/.claude/settings.json 2>/dev/null || stat -f %Lp $B/.claude/settings.json)\" = 600 ]"
 cp "$B/.claude/settings.json" "$T/b1"; $UB apply --src "$T/rel" --yes "тест: дом после hooks_sync, второй раз" > /dev/null 2>&1
 chk "второе обновление того же дома — settings.json байт в байт тот же" "cmp -s $B/.claude/settings.json $T/b1"
 python3 -I "$REPO/tools/hooks_sync.py" --home "$B" --guards > "$T/b2.json"
