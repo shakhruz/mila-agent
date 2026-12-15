@@ -37,6 +37,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zlib
 from datetime import date, datetime, timezone
 
 CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR", os.path.expanduser("~/.claude"))
@@ -518,10 +519,14 @@ def cmd_decrypt(src, key, out):
     # С чужим ключом openssl не всегда отказывает: вместо ключа он подставляет случайный (защита от подбора), и примерно
     # раз на несколько сотен попыток мусор проходит проверку набивки — код 0 и файл из шума. Копия — всегда .tar.gz:
     # нет подписи gzip в начале — это не расшифровка.
+    # Вторая ступень: первый заголовок tar внутри gzip (читается начало файла, не весь архив) — шум с удачной подписью её не пройдёт.
     try:
         with open(tmp, "rb") as f:
             gzip_li = f.read(2) == b"\x1f\x8b"
-    except OSError:
+        if gzip_li:
+            with tarfile.open(tmp, "r|gz") as t:
+                gzip_li = t.next() is not None
+    except (OSError, EOFError, tarfile.TarError, zlib.error):
         gzip_li = False
     if not gzip_li:
         try:

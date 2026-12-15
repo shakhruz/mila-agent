@@ -49,6 +49,13 @@ open(os.path.join(FAKE, "openssl"), "w").write("#!/bin/sh\nwhile [ $# -gt 1 ]; d
 env = dict(os.environ, PATH=FAKE + os.pathsep + os.environ.get("PATH", ""))
 r = subprocess.run([sys.executable, "-I", os.path.join(H, "backup.py"), "decrypt", "--file", enc, "--key", KEY2, "--dest", plain + "3"], capture_output=True, text=True, env=env)
 check("openssl вернул «успех», а на выходе не архив (так бывает с чужим ключом) — отказ: код 1, «не расшифровалось», файлов не осталось", r.returncode == 1 and "не расшифровалось" in r.stderr and "🟢" not in r.stdout and not glob.glob(plain + "3*"), (r.returncode, r.stdout, r.stderr))
+# вторая ступень: шум, который случайно начался с подписи gzip, — тоже не архив
+open(os.path.join(FAKE, "openssl"), "w").write("#!/bin/sh\nwhile [ $# -gt 1 ]; do [ \"$1\" = -out ] && o=$2; shift; done\n{ printf '\\037\\213'; head -c 4096 /dev/urandom; } > \"$o\"\nexit 0\n")
+r = subprocess.run([sys.executable, "-I", os.path.join(H, "backup.py"), "decrypt", "--file", enc, "--key", KEY2, "--dest", plain + "4"], capture_output=True, text=True, env=env)
+check("шум с подписью gzip в начале (раз в 65 536 таких случаев) — тоже отказ: внутри нет заголовка tar; файлов не осталось", r.returncode == 1 and "не расшифровалось" in r.stderr and "🟢" not in r.stdout and not glob.glob(plain + "4*"), (r.returncode, r.stdout, r.stderr))
+open(os.path.join(FAKE, "openssl"), "w").write("#!/bin/sh\nwhile [ $# -gt 1 ]; do [ \"$1\" = -out ] && o=$2; shift; done\nprintf 'x' | gzip > \"$o\"\nexit 0\n")
+r = subprocess.run([sys.executable, "-I", os.path.join(H, "backup.py"), "decrypt", "--file", enc, "--key", KEY2, "--dest", plain + "5"], capture_output=True, text=True, env=env)
+check("настоящий gzip, но внутри не tar — отказ", r.returncode == 1 and not glob.glob(plain + "5*"), (r.returncode, r.stderr))
 check("в списке копий зашифрованная видна", any(n.endswith(".cms") for n, _s, _m in B.archives(OUT)))
 for p in glob.glob(os.path.join(OUT, "*")): os.remove(p)
 rc = run(encrypt_to=os.path.join(T, "нет.pem"))
