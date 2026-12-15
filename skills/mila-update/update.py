@@ -923,8 +923,9 @@ def migrate_settings(tag):
     changed, names = 0, set()
     for e in ((cfg.get("hooks") or {}).get("PreToolUse") or []) if isinstance(cfg, dict) else []:
         for hk in (e.get("hooks") or []) if isinstance(e, dict) else []:
-            imya = os.path.basename((str(hk.get("command", "")).split() or [""])[-1]) if isinstance(hk, dict) else ""
-            if imya in ONFAIL_GUARDS and hk.get("type") == "command" and hk.get("onFailure") != "block":
+            # имя сторожа — среди слов команды, не только последним: «… secret-guard.py --strict» — тот же сторож
+            imya = next((os.path.basename(w) for w in str(hk.get("command", "")).split() if os.path.basename(w) in ONFAIL_GUARDS), "") if isinstance(hk, dict) else ""
+            if imya and hk.get("type") == "command" and hk.get("onFailure") != "block":
                 hk["onFailure"] = "block"; changed += 1; names.add(imya)
     if not changed:
         return None

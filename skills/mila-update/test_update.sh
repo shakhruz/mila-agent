@@ -76,9 +76,9 @@ S="$CLAUDE_CONFIG_DIR/settings.json"; cp "$S" "$T/s.bak"
 python3 - "$S" <<'PY'
 import json, sys; json.dump({"x": 1, "env": {"OWNER_ID": "1"}, "hooks": {"PreToolUse": [{"matcher": "m", "hooks": [{"type": "command", "command": "python3 /h/send-guard.py"}]},
     {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 /h/other.py"}]},
-    {"matcher": "Bash|Read", "hooks": [{"type": "command", "command": "python3 /h/secret-guard.py", "timeout": 20}, {"type": "command", "command": "python3 /h/shell-guard.py"}]},
+    {"matcher": "Bash|Read", "hooks": [{"type": "command", "command": "python3 /h/secret-guard.py", "timeout": 20}, {"type": "command", "command": "python3 /h/shell-guard.py --strict"}]},
     {"matcher": "m", "hooks": [{"type": "command", "command": "python3 /h/done-guard.py"}, {"type": "prompt", "prompt": "secret-guard.py"}]},
-    {"hooks": [{"type": "command", "command": "python3 /h/hod-stream.py"}, {"type": "command", "command": "python3 /h/my-secret-guard.py"}, {"type": "command", "command": "python3 /h/secret-guard.py.bak"}]}],
+    {"hooks": [{"type": "command", "command": "python3 /h/hod-stream.py"}, {"type": "command", "command": "python3 /h/my-secret-guard.py"}, {"type": "command", "command": "python3 /h/secret-guard.py.bak"}, {"type": "command", "command": "python3 /h/other.py --log /tmp/secret-guard.py.log"}]}],
     "PostToolUseFailure": [{"hooks": [{"type": "command", "command": "python3 /h/done-guard.py"}]}]}}, open(sys.argv[1], "w"))
 PY
 chmod 600 "$S"
@@ -87,7 +87,7 @@ r0=$(CCV=2.1.200 mig)
 chk "SG-ONFAIL: старая CC — не трогаем, в журнале migrate_skipped" "[ -z \"$r0\" ] && ! grep -q onFailure $S && grep -q '\"event\": \"migrate_skipped\"' $CLAUDE_CONFIG_DIR/mila-update/journal.jsonl"
 r1=$(mig)
 chk "SG-ONFAIL: send-guard получил onFailure: block, чужой хук и env — как были, права 600" "python3 -c \"import json,os;d=json.load(open('$S'));h=d['hooks']['PreToolUse'];assert h[0]['hooks'][0]['onFailure']=='block' and 'onFailure' not in h[1]['hooks'][0] and d['env']=={'OWNER_ID':'1'} and d['x']==1 and os.stat('$S').st_mode&0o777==0o600\" && [ -n \"$r1\" ]"
-chk "SG-ONFAIL: все четыре сторожа PreToolUse получили block; timeout сторожа цел" "python3 -c \"import json;h=json.load(open('$S'))['hooks']['PreToolUse'];assert [x.get('onFailure') for x in h[2]['hooks']]==['block','block'] and h[2]['hooks'][0]['timeout']==20 and h[3]['hooks'][0]['onFailure']=='block'\""
+chk "SG-ONFAIL: все четыре сторожа PreToolUse получили block — и тот, что записан с доводом («shell-guard.py --strict»); timeout сторожа цел" "python3 -c \"import json;h=json.load(open('$S'))['hooks']['PreToolUse'];assert [x.get('onFailure') for x in h[2]['hooks']]==['block','block'] and h[2]['hooks'][0]['timeout']==20 and h[3]['hooks'][0]['onFailure']=='block'\""
 chk "SG-ONFAIL: не сторожа не тронуты: поток hod-stream, хук-подсказка, имена «my-secret-guard.py» и «secret-guard.py.bak», done-guard в PostToolUseFailure" "python3 -c \"import json;d=json.load(open('$S'))['hooks'];h=d['PreToolUse'];assert 'onFailure' not in h[3]['hooks'][1] and all('onFailure' not in x for x in h[4]['hooks']) and 'onFailure' not in d['PostToolUseFailure'][0]['hooks'][0]\""
 chk "SG-ONFAIL: в журнале — какие сторожа закрыты" "grep '\"event\": \"migrate\"' $CLAUDE_CONFIG_DIR/mila-update/journal.jsonl | tail -1 | grep -q 'done-guard.py.*secret-guard.py.*send-guard.py.*shell-guard.py'"
 chk "SG-ONFAIL: бэкап настроек и строка migrate в журнале" "ls $CLAUDE_CONFIG_DIR/mila-update/backups/*vtest_settings*.tgz >/dev/null 2>&1 && grep -q '\"event\": \"migrate\"' $CLAUDE_CONFIG_DIR/mila-update/journal.jsonl"
