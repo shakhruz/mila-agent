@@ -515,6 +515,21 @@ def cmd_decrypt(src, key, out):
             pass
         print("🔴 не расшифровалось (не тот ключ или файл повреждён)", file=sys.stderr)
         return 1
+    # С чужим ключом openssl не всегда отказывает: вместо ключа он подставляет случайный (защита от подбора), и примерно
+    # раз на несколько сотен попыток мусор проходит проверку набивки — код 0 и файл из шума. Копия — всегда .tar.gz:
+    # нет подписи gzip в начале — это не расшифровка.
+    try:
+        with open(tmp, "rb") as f:
+            gzip_li = f.read(2) == b"\x1f\x8b"
+    except OSError:
+        gzip_li = False
+    if not gzip_li:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        print("🔴 не расшифровалось (не тот ключ или файл повреждён)", file=sys.stderr)
+        return 1
     os.chmod(tmp, 0o600)
     os.replace(tmp, out)
     print("🟢 %s" % out)

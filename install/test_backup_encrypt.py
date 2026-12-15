@@ -43,6 +43,12 @@ r = subprocess.run([sys.executable, "-I", os.path.join(H, "backup.py"), "decrypt
 check("ключ клиента расшифровывает — внутри архив с MANIFEST", r.returncode == 0 and "mila/MANIFEST.json" in tarfile.open(plain).getnames(), r.stderr)
 r = subprocess.run([sys.executable, "-I", os.path.join(H, "backup.py"), "decrypt", "--file", enc, "--key", KEY2, "--dest", plain + "2"], capture_output=True, text=True)
 check("чужой ключ — не расшифровывает, файлов не осталось", r.returncode == 1 and not glob.glob(plain + "2*"), r.stderr)
+# openssl с чужим ключом изредка возвращает код 0 и шум вместо архива. Ловим наверняка: подставной openssl, который «расшифровал» в шум.
+FAKE = os.path.join(T, "fakebin"); os.makedirs(FAKE)
+open(os.path.join(FAKE, "openssl"), "w").write("#!/bin/sh\nwhile [ $# -gt 1 ]; do [ \"$1\" = -out ] && o=$2; shift; done\nhead -c 4096 /dev/urandom | tr '\\037' 'x' > \"$o\"\nexit 0\n"); os.chmod(os.path.join(FAKE, "openssl"), 0o755)
+env = dict(os.environ, PATH=FAKE + os.pathsep + os.environ.get("PATH", ""))
+r = subprocess.run([sys.executable, "-I", os.path.join(H, "backup.py"), "decrypt", "--file", enc, "--key", KEY2, "--dest", plain + "3"], capture_output=True, text=True, env=env)
+check("openssl вернул «успех», а на выходе не архив (так бывает с чужим ключом) — отказ: код 1, «не расшифровалось», файлов не осталось", r.returncode == 1 and "не расшифровалось" in r.stderr and "🟢" not in r.stdout and not glob.glob(plain + "3*"), (r.returncode, r.stdout, r.stderr))
 check("в списке копий зашифрованная видна", any(n.endswith(".cms") for n, _s, _m in B.archives(OUT)))
 for p in glob.glob(os.path.join(OUT, "*")): os.remove(p)
 rc = run(encrypt_to=os.path.join(T, "нет.pem"))
