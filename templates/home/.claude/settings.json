@@ -55,7 +55,8 @@
           },
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/done-guard.py"
+            "command": "python3 $HOME/.claude/hooks/done-guard.py",
+            "onFailure": "block"
           }
         ]
       },
@@ -64,7 +65,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 $HOME/.claude/hooks/secret-guard.py"
+            "command": "python3 $HOME/.claude/hooks/secret-guard.py",
+            "onFailure": "block"
           }
         ]
       }

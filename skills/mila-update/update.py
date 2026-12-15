@@ -582,6 +582,7 @@ def newborn_block(where=""):
 
 
 ONFAIL_MIN = (2, 1, 295)   # с этой версии Claude Code знает "onFailure" у хука (шаблон и test_send_guard: CC 2.1.295+)
+ONFAIL_GUARDS = ("send-guard.py", "done-guard.py", "secret-guard.py", "shell-guard.py")   # сторожа PreToolUse: при своём сбое вызов запрещают
 
 
 def cc_version():
@@ -903,26 +904,28 @@ def restore_settings(b, p, st=None):
 
 
 def migrate_settings(tag):
-    """у установок через install.sh хук send-guard записан без "onFailure": "block" —
-    упал сторож, и сообщение уходит. Единственная правка settings.json при обновлении: дописать этот ключ хукам send-guard
-    (больше ничего не трогаем; бэкап рядом; путь — только внутри дома, без симлинка). Нет правки — None."""
+    """у старых установок сторожа PreToolUse записаны без "onFailure": "block" — упал сторож (ошибка, таймаут, не запустился),
+    и вызов проходит без проверки: так устроена Claude Code (выход не 0 и не 2 вызов не запрещает). Единственная правка
+    settings.json при обновлении: дописать этот ключ сторожам из ONFAIL_GUARDS в событии PreToolUse — по точному имени файла
+    команды; чужие хуки и другие события не трогаем (бэкап рядом; путь — только внутри дома, без симлинка). Нет правки — None."""
     p = os.path.join(CLAUDE, "settings.json")
     if os.path.islink(p) or not os.path.isfile(p) or not inside_home(p):
         return None
     ver = cc_version()
     if ver is None or ver < ONFAIL_MIN:
-        jlog({"event": "migrate_skipped", "what": "send-guard onFailure=block", "why": "старая или неизвестная версия Claude Code",
+        jlog({"event": "migrate_skipped", "what": "guards onFailure=block", "why": "старая или неизвестная версия Claude Code",
               "cc": ".".join(map(str, ver)) if ver else "?"})
         return None
     try:
         raw = open(p, encoding="utf-8").read(); cfg = json.loads(raw)
     except (OSError, ValueError):
         return None
-    changed = 0
+    changed, names = 0, set()
     for e in ((cfg.get("hooks") or {}).get("PreToolUse") or []) if isinstance(cfg, dict) else []:
         for hk in (e.get("hooks") or []) if isinstance(e, dict) else []:
-            if isinstance(hk, dict) and "send-guard.py" in str(hk.get("command", "")) and hk.get("onFailure") != "block":
-                hk["onFailure"] = "block"; changed += 1
+            imya = os.path.basename((str(hk.get("command", "")).split() or [""])[-1]) if isinstance(hk, dict) else ""
+            if imya in ONFAIL_GUARDS and hk.get("type") == "command" and hk.get("onFailure") != "block":
+                hk["onFailure"] = "block"; changed += 1; names.add(imya)
     if not changed:
         return None
     b = backup([p], tag + "-settings")
@@ -936,7 +939,7 @@ def migrate_settings(tag):
     finally:
         os.close(fd)
     os.replace(tmp, p)
-    jlog({"event": "migrate", "what": "send-guard onFailure=block", "hooks": changed, "backup": b})
+    jlog({"event": "migrate", "what": "guards onFailure=block", "hooks": changed, "guards": sorted(names), "backup": b})
     return p
 
 

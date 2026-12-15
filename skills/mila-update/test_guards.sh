@@ -195,7 +195,7 @@ old_deny = [r for r in m['deny_required'] if json.dumps(r) in src]
 sys.exit(0 if all(o in have for o in OLD) and len(OLD) == 15 and fail.get('min_cc') == '2.1.295' and send['hook'].get('onFailure') == 'block'
          and len(m['deny_required']) == 4 and old_deny == m['deny_required'] and all(o[2] in src for o in OLD) else 1)
 PY"
-# дом, собранный прежним hooks_sync (как у живых Мил после раскатки), обновление не меняет ни на байт
+# дом, собранный прежним hooks_sync (как у живых Мил после раскатки): обновление добавляет guard_check и закрывает сторожей при их сбое, прочее — ни на байт
 B="$T/b"; mkdir -p "$B/.claude/hooks" "$B/.claude/skills/mila-tasks/hooks" "$B/work"; echo "знакомство: пройдено" > "$B/work/USER.md"
 cp "$REPO"/templates/home/.claude/hooks/*.py "$B/.claude/hooks/"; for f in telegram-inbox-feed crons-keeper reply-required pd-mask; do cp "$REPO/install/$f.py" "$B/.claude/hooks/"; done
 cp "$REPO"/skills/mila-tasks/hooks/*.py "$B/.claude/skills/mila-tasks/hooks/"
@@ -207,12 +207,17 @@ $UB plan --src "$T/rel" > "$T/pb.txt" 2>&1
 chk "прежний hooks_sync записал 15 строк (13 сторожей и 2 mila-tasks) и 4 запрета" "python3 -c \"import json,sys; a=json.load(open('$T/b0.json'))['added']; sys.exit(0 if len([x for x in a if not x.startswith('deny')]) == 15 and len([x for x in a if x.startswith('deny')]) == 4 else 1)\""
 chk "дом после прежнего hooks_sync: план обещает одно — подключить новый сторож проверки сторожей; ни расширить, ни добавить запрет" "grep -q 'Подключу сторожей ядра: 1 (guard_check.py)' $T/pb.txt && ! grep -qE 'Расширю зону|запрет' $T/pb.txt"
 $UB apply --src "$T/rel" --yes "тест: дом после hooks_sync" > "$T/ab.txt" 2>&1
-chk "дом после прежнего hooks_sync: обновление прошло; всё прежнее в settings.json то же и в том же порядке, добавлена ровно одна запись — guard_check на PostToolUse (её прежний hooks_sync не знал)" "grep -q '\"ok\": true' $T/ab.txt && python3 - <<PY
+chk "дом после прежнего hooks_sync: обновление прошло; всё прежнее в settings.json то же и в том же порядке; добавлена одна запись — guard_check на PostToolUse — и сторожам done-guard и secret-guard дописан onFailure: block" "grep -q '\"ok\": true' $T/ab.txt && python3 - <<PY
 import json, sys
 a = json.load(open('$T/b1')); b = json.load(open('$B/.claude/settings.json'))
 new = b['hooks']['PostToolUse'][-1]
 b['hooks']['PostToolUse'] = b['hooks']['PostToolUse'][:-1]
-sys.exit(0 if json.dumps(a, ensure_ascii=False) == json.dumps(b, ensure_ascii=False) and list(a) == list(b) and 'guard_check.py --hook' in new['hooks'][0]['command'] and new['matcher'] == 'Write|Edit|MultiEdit' else 1)
+zakryty = []                                   # сторожа PreToolUse, которым обновление дописало onFailure: block
+for ga, gb in zip(a['hooks']['PreToolUse'], b['hooks']['PreToolUse']):
+    for ha, hb in zip(ga['hooks'], gb['hooks']):
+        if 'onFailure' not in ha and hb.get('onFailure') == 'block':
+            zakryty.append(hb.pop('onFailure') and hb['command'].split('/')[-1])
+sys.exit(0 if json.dumps(a, ensure_ascii=False) == json.dumps(b, ensure_ascii=False) and list(a) == list(b) and sorted(zakryty) == ['done-guard.py', 'secret-guard.py'] and 'guard_check.py --hook' in new['hooks'][0]['command'] and new['matcher'] == 'Write|Edit|MultiEdit' else 1)
 PY"
 cp "$B/.claude/settings.json" "$T/b1"; $UB apply --src "$T/rel" --yes "тест: дом после hooks_sync, второй раз" > /dev/null 2>&1
 chk "второе обновление того же дома — settings.json байт в байт тот же" "cmp -s $B/.claude/settings.json $T/b1"
