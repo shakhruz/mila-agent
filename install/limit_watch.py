@@ -530,6 +530,9 @@ def creds_mtime(claude_dir=CLAUDE_DIR):
     return _mtime(os.path.join(claude_dir, ".credentials.json"))
 
 
+SEMEJSTVA = ("fable", "mythos", "opus", "sonnet", "haiku")
+
+
 def limit_model(text):
     """Чей это лимит: «You've hit your Fable limit» → "fable". Лимит всей подписки (session, weekly, просто «your limit») → ''."""
     m = RE_LIMIT_TXT.search(text or "")
@@ -547,7 +550,11 @@ def current_model(claude_dir=CLAUDE_DIR):
             v = json.load(f).get("model")
     except Exception:                               # noqa: BLE001
         return ""
-    return v.strip().lower() if isinstance(v, str) else ""
+    v = v.strip().lower() if isinstance(v, str) else ""
+    # Псевдоним («default», «best», «opusplan») не говорит, какая модель работает: известной считаю только строку с именем
+    # семейства, и только одного — «opusplan» ходит то на Opus, то на другую модель.
+    sem = [m for m in SEMEJSTVA if m in v]
+    return v if len(sem) == 1 and "plan" not in v else ""
 
 
 def hold(claude_dir=CLAUDE_DIR, pid_file=None, _cache={}):

@@ -66,6 +66,12 @@ for m in ("claude-fable-5-2", "fable", "Fable[1m]", "claude-FABLE-5-2"):
 for imya, st in (("модель в настройках не задана", {"env": {}}), ("поле model не строка", {"model": 5}), ("settings.json битый", "{бит"), ("settings.json нет", None), ("model пустая", {"model": "  "})):
     h = hold_with(FABLE, now, st)
     chk("лимит Fable, %s — какая модель сейчас, не знаю → держу, как прежде" % imya, h[0] is True, h)
+for m in ("default", "best", "opusplan", "auto", "my-router", "opus-or-fable"):
+    h = hold_with(FABLE, now, {"model": m})
+    chk("лимит Fable, в настройках псевдоним «%s» — какая модель работает, неизвестно → держу" % m, h[0] is True, h)
+for m in ("sonnet[1m]", "claude-haiku-5-5", "OPUS"):
+    h = hold_with(FABLE, now, {"model": m})
+    chk("лимит Fable, дом на другой названной модели (%s) → отпускаю" % m, h[0] is False, h)
 for text in ("You've hit your session limit · resets 2:10pm (Asia/Tashkent)", "You've hit your weekly limit · resets Dec 2, 2am (Asia/Tashkent)", "You've hit your limit · resets Dec 2, 2am (Asia/Tashkent)"):
     h = hold_with(text, now, {"model": "claude-opus-5-5"})
     chk("лимит ВСЕЙ подписки («%s») при любой модели → держу" % text.split(" · ")[0][14:], h[0] is True, h)
