@@ -207,17 +207,20 @@ $UB plan --src "$T/rel" > "$T/pb.txt" 2>&1
 chk "прежний hooks_sync записал 15 строк (13 сторожей и 2 mila-tasks) и 4 запрета" "python3 -c \"import json,sys; a=json.load(open('$T/b0.json'))['added']; sys.exit(0 if len([x for x in a if not x.startswith('deny')]) == 15 and len([x for x in a if x.startswith('deny')]) == 4 else 1)\""
 chk "дом после прежнего hooks_sync: план обещает одно — подключить новый сторож проверки сторожей; ни расширить, ни добавить запрет" "grep -q 'Подключу сторожей ядра: 1 (guard_check.py)' $T/pb.txt && ! grep -qE 'Расширю зону|запрет' $T/pb.txt"
 $UB apply --src "$T/rel" --yes "тест: дом после hooks_sync" > "$T/ab.txt" 2>&1
-chk "дом после прежнего hooks_sync: обновление прошло; всё прежнее в settings.json то же и в том же порядке; добавлена одна запись — guard_check на PostToolUse — и сторожам done-guard и secret-guard дописан onFailure: block" "grep -q '\"ok\": true' $T/ab.txt && python3 - <<PY
+chk "дом после прежнего hooks_sync: обновление прошло; всё прежнее в settings.json то же и в том же порядке; добавлена одна запись — guard_check на PostToolUse — и сторожам done-guard и secret-guard дописан onFailure: block, им и send-guard — срок работы 20 с" "grep -q '\"ok\": true' $T/ab.txt && python3 - <<PY
 import json, sys
 a = json.load(open('$T/b1')); b = json.load(open('$B/.claude/settings.json'))
 new = b['hooks']['PostToolUse'][-1]
 b['hooks']['PostToolUse'] = b['hooks']['PostToolUse'][:-1]
 zakryty = []                                   # сторожа PreToolUse, которым обновление дописало onFailure: block
+srok = []                                      # …и срок работы 20 с (своего срока у них не было)
 for ga, gb in zip(a['hooks']['PreToolUse'], b['hooks']['PreToolUse']):
     for ha, hb in zip(ga['hooks'], gb['hooks']):
         if 'onFailure' not in ha and hb.get('onFailure') == 'block':
             zakryty.append(hb.pop('onFailure') and hb['command'].split('/')[-1])
-sys.exit(0 if json.dumps(a, ensure_ascii=False) == json.dumps(b, ensure_ascii=False) and list(a) == list(b) and sorted(zakryty) == ['done-guard.py', 'secret-guard.py'] and 'guard_check.py --hook' in new['hooks'][0]['command'] and new['matcher'] == 'Write|Edit|MultiEdit' else 1)
+        if 'timeout' not in ha and hb.get('timeout') == 20:
+            srok.append(hb.pop('timeout') and hb['command'].split('/')[-1])
+sys.exit(0 if json.dumps(a, ensure_ascii=False) == json.dumps(b, ensure_ascii=False) and list(a) == list(b) and sorted(zakryty) == ['done-guard.py', 'secret-guard.py'] and sorted(set(srok)) == ['done-guard.py', 'secret-guard.py', 'send-guard.py'] and 'guard_check.py --hook' in new['hooks'][0]['command'] and new['matcher'] == 'Write|Edit|MultiEdit' else 1)
 PY"
 chk "перенос настроек при обновлении (сторожам дописан block) НЕ открывает settings.json группе и прочим: права те же 600" "[ \"\$(stat -c %a $B/.claude/settings.json 2>/dev/null || stat -f %Lp $B/.claude/settings.json)\" = 600 ]"
 cp "$B/.claude/settings.json" "$T/b1"; $UB apply --src "$T/rel" --yes "тест: дом после hooks_sync, второй раз" > /dev/null 2>&1

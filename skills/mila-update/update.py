@@ -583,6 +583,7 @@ def newborn_block(where=""):
 
 ONFAIL_MIN = (2, 1, 295)   # с этой версии Claude Code знает "onFailure" у хука (шаблон и test_send_guard: CC 2.1.295+)
 ONFAIL_GUARDS = ("send-guard.py", "done-guard.py", "secret-guard.py", "shell-guard.py")   # сторожа PreToolUse: при своём сбое вызов запрещают
+ONFAIL_TIMEOUT = 20   # секунд: сторож работает десятки миллисекунд; без срока зависший сторож держит вызов 600 с (срок Claude Code по умолчанию)
 
 
 def cc_version():
@@ -906,7 +907,7 @@ def restore_settings(b, p, st=None):
 def migrate_settings(tag):
     """у старых установок сторожа PreToolUse записаны без "onFailure": "block" — упал сторож (ошибка, таймаут, не запустился),
     и вызов проходит без проверки: так устроена Claude Code (выход не 0 и не 2 вызов не запрещает). Единственная правка
-    settings.json при обновлении: дописать этот ключ сторожам из ONFAIL_GUARDS в событии PreToolUse — по точному имени файла
+    settings.json при обновлении: дописать этот ключ и срок работы ("timeout", если своего нет) сторожам из ONFAIL_GUARDS в событии PreToolUse — по точному имени файла
     команды; чужие хуки и другие события не трогаем (бэкап рядом; путь — только внутри дома, без симлинка). Нет правки — None."""
     p = os.path.join(CLAUDE, "settings.json")
     if os.path.islink(p) or not os.path.isfile(p) or not inside_home(p):
@@ -925,8 +926,9 @@ def migrate_settings(tag):
         for hk in (e.get("hooks") or []) if isinstance(e, dict) else []:
             # имя сторожа — среди слов команды, не только последним: «… secret-guard.py --strict» — тот же сторож
             imya = next((os.path.basename(w) for w in str(hk.get("command", "")).split() if os.path.basename(w) in ONFAIL_GUARDS), "") if isinstance(hk, dict) else ""
-            if imya and hk.get("type") == "command" and hk.get("onFailure") != "block":
+            if imya and hk.get("type") == "command" and (hk.get("onFailure") != "block" or "timeout" not in hk):
                 hk["onFailure"] = "block"; changed += 1; names.add(imya)
+                hk.setdefault("timeout", ONFAIL_TIMEOUT)    # свой срок сторожа, если он задан, не трогаем
     if not changed:
         return None
     b = backup([p], tag + "-settings")

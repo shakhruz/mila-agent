@@ -51,12 +51,14 @@
           {
             "type": "command",
             "command": "python3 $HOME/.claude/hooks/send-guard.py",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 20
           },
           {
             "type": "command",
             "command": "python3 $HOME/.claude/hooks/done-guard.py",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 20
           }
         ]
       },
@@ -66,7 +68,8 @@
           {
             "type": "command",
             "command": "python3 $HOME/.claude/hooks/secret-guard.py",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 20
           }
         ]
       }
