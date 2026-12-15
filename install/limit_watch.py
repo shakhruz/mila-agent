@@ -531,6 +531,13 @@ def creds_mtime(claude_dir=CLAUDE_DIR):
 
 
 SEMEJSTVA = ("fable", "mythos", "opus", "sonnet", "haiku")
+ODNO = {"mythos": "fable"}          # одна модель под двумя именами: лимит любого из имён держит дом на любом из них
+
+
+def semejstvo(s):
+    """Строка с именем модели → её семейство; ни одного или больше одного имени — '' (не знаю)."""
+    sem = {ODNO.get(m, m) for m in SEMEJSTVA if m in str(s or "").lower()}
+    return sem.pop() if len(sem) == 1 else ""
 
 
 def limit_model(text):
@@ -576,7 +583,7 @@ def hold(claude_dir=CLAUDE_DIR, pid_file=None, _cache={}):
         # Лимит ОДНОЙ модели, а дом уже переведён на другую (сторож модели сменил settings.json и перезапустил сессию):
         # подписка работает, держать входящие до сброса чужого лимита незачем. Какая модель сейчас — не знаем → держим.
         lim, cur = limit_model(det["hit"].get("text")), current_model(claude_dir)
-        if lim and cur and lim not in cur:
+        if semejstvo(lim) and semejstvo(cur) and semejstvo(lim) != semejstvo(cur):
             v = (False, None, "лимит модели %s, дом работает на %s — отпускаю" % (lim, cur))
             _cache["at"], _cache["v"] = now, v
             return v

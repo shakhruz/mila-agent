@@ -72,6 +72,9 @@ for m in ("default", "best", "opusplan", "auto", "my-router", "opus-or-fable"):
 for m in ("sonnet[1m]", "claude-haiku-5-5", "OPUS"):
     h = hold_with(FABLE, now, {"model": m})
     chk("лимит Fable, дом на другой названной модели (%s) → отпускаю" % m, h[0] is False, h)
+h1 = hold_with(FABLE, now, {"model": "mythos"}); h2 = hold_with(FABLE.replace("Fable", "Mythos"), now, {"model": "claude-fable-5-2"}); h3 = hold_with(FABLE.replace("Fable", "Mythos"), now, {"model": "claude-opus-5-5"})
+chk("Fable и Mythos — одна модель: лимит Fable держит дом на mythos, лимит Mythos — дом на claude-fable-5-2; дом на Opus при лимите Mythos — отпускаю", h1[0] is True and h2[0] is True and h3[0] is False, (h1, h2, h3))
+chk("лимит модели с незнакомым именем («Foo limit») при доме на Opus — не знаю, чей он → держу", hold_with(FABLE.replace("Fable", "Foo"), now, {"model": "claude-opus-5-5"})[0] is True)
 for text in ("You've hit your session limit · resets 2:10pm (Asia/Tashkent)", "You've hit your weekly limit · resets Dec 2, 2am (Asia/Tashkent)", "You've hit your limit · resets Dec 2, 2am (Asia/Tashkent)"):
     h = hold_with(text, now, {"model": "claude-opus-5-5"})
     chk("лимит ВСЕЙ подписки («%s») при любой модели → держу" % text.split(" · ")[0][14:], h[0] is True, h)
