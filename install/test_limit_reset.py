@@ -33,8 +33,10 @@ r, _ = lw.parse_reset_text("resets Dex 2, 2am (Asia/Tashkent)", hit)
 chk("не разобрали — None, не выдумываем", r is None, r)
 
 
-def hold_with(text, now):
+def hold_with(text, now, settings=None):
     d = tempfile.mkdtemp(); p = os.path.join(d, "projects", "x"); os.makedirs(p)
+    if settings is not None:
+        open(os.path.join(d, "settings.json"), "w").write(settings if isinstance(settings, str) else json.dumps(settings))
     row = {"type": "assistant", "timestamp": datetime.fromtimestamp(hit, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
            "isApiErrorMessage": True, "error": "rate_limit",
            "message": {"model": "<synthetic>", "content": [{"type": "text", "text": text}]}}
@@ -54,6 +56,20 @@ chk("без resetsAt лимит модели всё равно держит (в�
 chk("сброс не сегодня — «лимит до 02.12 02:00», с датой", h[2] == "лимит до 02.12 02:00", h[2])
 h = hold_with("You've hit your session limit · resets 2:10pm (Asia/Tashkent)", now)
 chk("сброс сегодня — «лимит до 14:10», без даты", h[0] is True and h[2] == "лимит до 14:10", h)
+# лимит одной модели, а дом уже переведён на другую — входящие не держим (случай: сторож модели перевёл на Opus, кормилец держал до сброса Fable)
+FABLE = "You've hit your Fable limit · resets Dec 2, 2am (Asia/Tashkent)"
+h = hold_with(FABLE, now, {"model": "claude-opus-5-5"})
+chk("лимит Fable, в settings.json — claude-opus-5-5 → не держу, причина названа", h[0] is False and h[1] is None and h[2] == "лимит модели fable, дом работает на claude-opus-5-5 — отпускаю", h)
+for m in ("claude-fable-5-2", "fable", "Fable[1m]", "claude-FABLE-5-2"):
+    h = hold_with(FABLE, now, {"model": m})
+    chk("лимит Fable, дом на той же модели (%s) → держу" % m, h[0] is True and h[1] == want, h)
+for imya, st in (("модель в настройках не задана", {"env": {}}), ("поле model не строка", {"model": 5}), ("settings.json битый", "{бит"), ("settings.json нет", None), ("model пустая", {"model": "  "})):
+    h = hold_with(FABLE, now, st)
+    chk("лимит Fable, %s — какая модель сейчас, не знаю → держу, как прежде" % imya, h[0] is True, h)
+for text in ("You've hit your session limit · resets 2:10pm (Asia/Tashkent)", "You've hit your weekly limit · resets Dec 2, 2am (Asia/Tashkent)", "You've hit your limit · resets Dec 2, 2am (Asia/Tashkent)"):
+    h = hold_with(text, now, {"model": "claude-opus-5-5"})
+    chk("лимит ВСЕЙ подписки («%s») при любой модели → держу" % text.split(" · ")[0][14:], h[0] is True, h)
+chk("чей лимит: Fable → fable, Opus 5 → opus 5; session, weekly, без имени, не лимит — пусто", [lw.limit_model(x) for x in ("You've hit your Fable limit · resets 2am", "You've reached your Opus 5 limit. Run /usage-credits", "You've hit your session limit", "You've hit your weekly limit", "You've hit your limit", "привет", None)] == ["fable", "opus 5", "", "", "", "", ""])
 # «Тихо: последнее входящее в …» — вчерашнее входящее идёт с датой, сегодняшнее — только временем
 def ts(d, h, m): return datetime(2026, 3, d, h, m, tzinfo=T5).timestamp()      # a fixed day far from any run of this test: «now» must come from the argument
 def tiho(li, now): return lw.message_silent({"last_inbound": li, "unanswered_min": 95}, TZ, now)[0][1]

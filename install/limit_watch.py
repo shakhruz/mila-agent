@@ -530,9 +530,30 @@ def creds_mtime(claude_dir=CLAUDE_DIR):
     return _mtime(os.path.join(claude_dir, ".credentials.json"))
 
 
+def limit_model(text):
+    """Чей это лимит: «You've hit your Fable limit» → "fable". Лимит всей подписки (session, weekly, просто «your limit») → ''."""
+    m = RE_LIMIT_TXT.search(text or "")
+    what = (m.group("what") if m else "").strip().lower()
+    if not what or what in ("session", "weekly", "usage", "daily", "monthly", "5-hour", "five-hour", "7-day", "seven-day"):
+        return ""
+    return what if re.fullmatch(r"[a-z][a-z0-9 .-]{1,30}", what) else ""
+
+
+def current_model(claude_dir=CLAUDE_DIR):
+    """Модель, на которой дом работает сейчас: поле model в settings.json. Не задана или файл не читается — ''
+    (тогда считаем, что знать не можем, и лимит модели держит, как прежде)."""
+    try:
+        with open(os.path.join(claude_dir, "settings.json"), encoding="utf-8") as f:
+            v = json.load(f).get("model")
+    except Exception:                               # noqa: BLE001
+        return ""
+    return v.strip().lower() if isinstance(v, str) else ""
+
+
 def hold(claude_dir=CLAUDE_DIR, pid_file=None, _cache={}):
     """Для кормильца Компаньона: (держать ли входящие, до когда, почему).
-    Держим только когда время сброса ИЗВЕСТНО и не прошло; вход сменился (.credentials.json)
+    Держим только когда время сброса ИЗВЕСТНО и не прошло; лимит одной модели, а дом уже на другой (settings.json) → отпускаем;
+    вход сменился (.credentials.json)
     или сессия стартовала (pid-файл) позже последнего 429 → отпускаем; другой pid в памяти — тоже. Кэш 5 с, чтобы не
     перечитывать транскрипт на каждое сообщение."""
     now = time.time()
@@ -545,6 +566,13 @@ def hold(claude_dir=CLAUDE_DIR, pid_file=None, _cache={}):
         # вход сменили ПОСЛЕ последнего 429 (новая подписка, /login) — отпускаю: кэш pid живёт в памяти кормильца,
         # перезапуск кормильца его обнуляет, и «сессия перезапущена» без этой проверки не срабатывает
         last = det["hit"].get("at") or 0
+        # Лимит ОДНОЙ модели, а дом уже переведён на другую (сторож модели сменил settings.json и перезапустил сессию):
+        # подписка работает, держать входящие до сброса чужого лимита незачем. Какая модель сейчас — не знаем → держим.
+        lim, cur = limit_model(det["hit"].get("text")), current_model(claude_dir)
+        if lim and cur and lim not in cur:
+            v = (False, None, "лимит модели %s, дом работает на %s — отпускаю" % (lim, cur))
+            _cache["at"], _cache["v"] = now, v
+            return v
         cred = creds_mtime(claude_dir)
         if cred and cred > last:
             v = (False, None, "вход сменился после лимита (%s) — отпускаю" % fmt_hm(cred, det["hit"].get("tz") or DEFAULT_TZ))
