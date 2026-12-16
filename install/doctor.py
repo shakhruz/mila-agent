@@ -460,12 +460,17 @@ def check_scheduler(rep):
             sys.path.insert(0, base)
     try:
         import cronspec
-        at = cronspec.last_beat(os.path.dirname(os.path.realpath(work)))
-        fresh = cronspec.BEAT_FRESH
+        dom = os.path.dirname(os.path.realpath(work))
+        if hasattr(cronspec, "alive"):
+            ok, at, by = cronspec.alive(dom)
+        else:                         # an older skill beside a newer doctor (an update half-way): the pass mark alone, as before
+            at = cronspec.last_beat(dom); by = "beat" if at is not None else None
+            ok = at is not None and time.time() - at.timestamp() <= cronspec.BEAT_FRESH
     except ImportError:
-        at, fresh = None, 300
-    age = None if at is None else time.time() - at.timestamp()
-    if age is not None and age <= fresh:
+        ok, at, by = False, None, None
+    if ok and by == "delivery":      # the pass mark is not visible from this home (a container without the folder), but jobs arrive
+        rep.add(OK, T("doctor.scheduler.1"), T("doctor.scheduler.7") % at.astimezone().strftime("%d.%m %H:%M"))
+    elif ok:
         rep.add(OK, T("doctor.scheduler.1"), T("doctor.scheduler.3") % at.astimezone().strftime("%H:%M"))
     else:
         when = T("doctor.scheduler.6") if at is None else at.astimezone().strftime("%d.%m %H:%M")

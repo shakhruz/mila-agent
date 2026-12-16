@@ -73,6 +73,7 @@
  "doctor.scheduler.4": "jobs set: %d, but the service is not passing for this home (last pass: %s)",
  "doctor.scheduler.5": "the jobs will not fire and «it stands in the Scheduler» will not be sent. On a laptop: run install/install.sh again — it sets the timer. In the container: set OWNER_ID. On a server: ask the administrator to start the Scheduler timer",
  "doctor.scheduler.6": "never",
+ "doctor.scheduler.7": "passing — jobs arrive (the last one %s); the pass mark is not visible from this home",
  "doctor.records.1": "records",
  "doctor.records.2": "module does not load: %s",
  "doctor.records.3": "check install/records.py — without it neither conversations nor external spending are recorded",

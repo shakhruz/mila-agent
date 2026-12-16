@@ -67,7 +67,7 @@ Mila does the job and writes the result with `done`.
 ## Watching it
 - `python3 install/baraban.py status --home <home> [--state <dir>]` — per job: the last fire, the last five fires, what is waiting for the end of quiet hours.
 - `<state>/fired.jsonl` — every delivered fire: time, home, job.
-- `<state>/<home>.beat` — the time of the last pass for this home (every pass that has an owner to deliver to leaves it). The send guard lets «it stands in the Scheduler» through only while this mark is fresher than five minutes; `doctor` shows «jobs set, the service is not passing».
+- `<state>/<home>.beat` — the time of the last pass for this home (every pass that has an owner to deliver to leaves it). The send guard lets «it stands in the Scheduler» through only while this mark is fresher than five minutes; `doctor` shows «jobs set, the service is not passing». When the mark is not visible from the home (a container the marks' folder is not mounted into) while jobs arrive, that is a pass too: a job delivered into the home within the last 26 hours and later than the mark counts as proof of a running service; `doctor` says «passing — jobs arrive … the pass mark is not visible from this home». The mark is the exact and fast proof: mount its folder into the container (`/run/mila/scheduler` or `MILA_SCHEDULER_BEAT`).
 - `<state>/watch.jsonl` — a job that fired twice with no `done` after the first of the two: one line. A job that fires and is never finished is visible, not silent.
 
 ## Where it runs

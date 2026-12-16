@@ -178,6 +178,25 @@ no_beats(); beat(name="mila"); chk("в папке одна отметка под
 no_beats(); beat(folder=os.path.join(home, ".local", "state", "mila", "baraban")); chk("отметка в папке состояния ноутбука (~/.local/state) — уходит", guard(OKMSG), False)
 no_beats(); beat(folder=os.path.join(home, "beat-here")); chk("отметка в папке, о которой сторож не знает, — отказ", guard(OKMSG), True, DEAD)
 env["MILA_SCHEDULER_BEAT"] = os.path.join(home, "beat-here"); chk("та же папка названа серверу переменной — уходит", guard(OKMSG), False); env.pop("MILA_SCHEDULER_BEAT")
+EVN = os.path.join(home, ".claude", "channels", "telegram", "inbound", "events.jsonl")
+def delivered(age_s=None):
+    """A job the service delivered into the home: an event with ritual «cron». None — no deliveries at all."""
+    os.makedirs(os.path.dirname(EVN), exist_ok=True)
+    t = dt.datetime.fromisoformat(env["MILA_CRON_NOW"]) - dt.timedelta(seconds=age_s or 0)
+    open(EVN, "w", encoding="utf-8").write("" if age_s is None else json.dumps({"params": {"content": "[⏰ расписание] utro", "meta": {"user": "Расписание", "ts": t.isoformat(), "ritual": "cron", "job": "utro"}}}, ensure_ascii=False) + "\n")
+no_beats(); delivered(2 * 3600); chk("отметки не видно (контейнер без папки), но задача доставлена два часа назад — «стоит в Планировщике» уходит", guard(OKMSG), False)
+delivered(27 * 3600); chk("последняя доставка 27 часов назад, отметки нет — отказ", guard(OKMSG), True, DEAD)
+beat(age_s=600); delivered(2 * 3600); chk("отметка старая и новее доставки (служба встала) — отказ с давностью", guard(OKMSG), True, "10 мин назад")
+CSP = os.path.join(CL, "skills", "raspisanie", "cronspec.py"); cs_new = open(CSP, encoding="utf-8").read()
+open(CSP, "w", encoding="utf-8").write(cs_new.replace("def alive(", "def _no_alive_yet("))      # an update half-way: a newer guard beside an older skill
+GK = os.path.join(home, ".claude", "hooks-kopiya"); shutil.copytree(H, GK, ignore=shutil.ignore_patterns("__pycache__", "test_*"))   # the guard as it stands in a home: only the home's skill beside it
+G_REPO, G = G, os.path.join(GK, "send-guard.py")
+no_beats(); delivered(2 * 3600); chk("старый навык рядом с новым сторожем: отметки нет — отказ, как раньше, без падения", guard(OKMSG), True, DEAD)
+beat(); chk("старый навык: свежая отметка — уходит", guard(OKMSG), False)
+open(CSP, "w", encoding="utf-8").write(cs_new)
+no_beats(); delivered(2 * 3600); chk("тот же сторож в доме с новым навыком: отметки нет, задача доставлена — уходит", guard(OKMSG), False)
+G = G_REPO; shutil.rmtree(GK)
+delivered(None)
 no_beats(); beat(text="вчера\n"); chk("в отметке не время — отказ", guard(OKMSG), True, DEAD)
 beat(text=dt.datetime.fromisoformat(env["MILA_CRON_NOW"]).replace(tzinfo=None).isoformat() + "\n"); chk("время в отметке без пояса — отказ", guard(OKMSG), True, DEAD)
 beat(age_s=-600); chk("отметка из будущего (часы службы впереди на 10 минут) — уходит: служба жива", guard(OKMSG), False)

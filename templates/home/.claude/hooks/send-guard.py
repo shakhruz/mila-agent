@@ -464,13 +464,16 @@ def _nm_now():
 
 def _nm_alive(work, now):
     """Is the Scheduler passing for this home? A job in jobs.json is a promise only while the service runs: on a machine where
-    nobody set the timer up the job never fires. → None when a fresh pass is seen (cronspec.last_beat), otherwise the reason."""
+    nobody set the timer up the job never fires. → None when the service is seen passing (cronspec.alive: a fresh pass mark, or a delivered job), otherwise the reason."""
     import cronspec      # already on the path: _nm_job found it
-    at = cronspec.last_beat(os.path.dirname(os.path.realpath(work)))
+    dom = os.path.dirname(os.path.realpath(work))
+    if hasattr(cronspec, "alive"):
+        ok, at, _by = cronspec.alive(dom, now)   # a fresh pass mark, or a job delivered within a day
+    else:                                        # an older skill beside a newer guard: the pass mark alone, as before
+        at = cronspec.last_beat(dom); ok = at is not None and (now - at).total_seconds() <= cronspec.BEAT_FRESH
+    if ok: return None
     if at is None: return "ни одного прохода службы на этой машине не видно"
-    age = (now - at).total_seconds()
-    if age > cronspec.BEAT_FRESH: return "последний проход службы — %s, %d мин назад" % (at.astimezone(now.tzinfo).strftime("%d.%m %H:%M"), age // 60)
-    return None
+    return "последний проход службы — %s, %d мин назад" % (at.astimezone(now.tzinfo).strftime("%d.%m %H:%M"), (now - at).total_seconds() // 60)
 
 
 NM_WAIT = 600   # a part that says «(продолжение следует)» must be followed by the rest within ten minutes

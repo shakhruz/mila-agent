@@ -38,6 +38,26 @@ try:
     beat(None); far = os.path.join(T, "far"); os.makedirs(far); open(os.path.join(far, "ivan.beat"), "w").write(stamp())
     check("отметка в папке, о которой доктор не знает, — жёлтая; названная серверу — зелёная", row()["level"] == "warn" and row(MILA_SCHEDULER_BEAT=far)["level"] == "ok")
     r = row(MILA_LANG="ru"); check("по-русски — та же строка, жёлтая", r["level"] == "warn" and r["name"] == "Планировщик" and "ни разу" in r["detail"] and "не сработают" in r["fix"], r)
+    # the mark is not visible (a container without the folder), but the service delivers jobs into the home — not an alarm
+    EV = os.path.join(HOME, ".claude", "channels", "telegram", "inbound", "events.jsonl"); os.makedirs(os.path.dirname(EV))
+    def delivered(age_s):
+        t = dt.datetime.fromtimestamp(machine_now(), dt.timezone.utc) - dt.timedelta(seconds=age_s)
+        open(EV, "w", encoding="utf-8").write(json.dumps({"params": {"content": "[⏰ расписание] utro", "meta": {"user": "Расписание", "ts": t.isoformat(), "ritual": "cron", "job": "utro"}}}) + "\n")
+    beat(None); delivered(3 * 3600); r = row()
+    check("отметки не видно, задача доставлена три часа назад — зелёная: «задачи приходят», без «ни разу»", r["level"] == "ok" and "jobs arrive" in r["detail"] and "not visible" in r["detail"] and "never" not in r["detail"], r)
+    r = row(MILA_LANG="ru"); check("по-русски: «работает — задачи приходят … отметка прохода из этого дома не видна»", r["level"] == "ok" and "задачи приходят" in r["detail"] and "не видна" in r["detail"], r)
+    delivered(27 * 3600); r = row(); check("последняя доставка 27 часов назад и отметки нет — жёлтая, как раньше", r["level"] == "warn" and "never" in r["detail"], r)
+    beat(400); delivered(3 * 3600); r = row(); check("отметка видна, старая и новее последней доставки — жёлтая с её датой", r["level"] == "warn" and "never" not in r["detail"], r)
+    beat(400); delivered(60); r = row(); check("отметка старая, задача доставлена после неё — зелёная, по доставке", r["level"] == "ok" and "jobs arrive" in r["detail"], r)
+    beat(30); delivered(60); r = row(); check("свежая отметка — зелёная прежней строкой «last pass at»", r["level"] == "ok" and r["detail"].startswith("passing — last pass at "), r)
+    # an update half-way: a newer doctor beside an older raspisanie skill (no alive()) — the pass mark alone, as before, and no crash
+    OLD = os.path.join(HOME, ".claude", "skills", "raspisanie"); os.makedirs(OLD)
+    src = open(os.path.join(H, "..", "skills", "raspisanie", "cronspec.py"), encoding="utf-8").read()
+    open(os.path.join(OLD, "cronspec.py"), "w", encoding="utf-8").write(src.replace("def alive(", "def _no_alive_yet("))
+    beat(None); delivered(60); r = row(); check("старый навык рядом с новым доктором: отметки нет — жёлтая «ни разу», без падения", r["level"] == "warn" and "never" in r["detail"], r)
+    beat(30); r = row(); check("старый навык: свежая отметка — зелёная", r["level"] == "ok" and r["detail"].startswith("passing — last pass at "), r)
+    shutil.rmtree(os.path.join(HOME, ".claude", "skills"))
+    os.remove(EV); beat(None)
     open(os.path.join(WORK, "schedule", "jobs.json"), "w").write("{broken"); r = row(); check("расписание не читается — зелёная «задач нет», без падения", r["level"] == "ok", r)
 finally:
     shutil.rmtree(T, ignore_errors=True)
