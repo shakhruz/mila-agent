@@ -122,5 +122,53 @@ chk("доставка глубже восьми мегабайт от конца
 open(EV, "w", encoding="utf-8").write("y" * (1 << 20) + "\n"); ev(t0 - mn(7)); open(EV, "a").write("z" * ((1 << 20) - 50) + "\n")
 chk("строка события разрезана границей части — собирается и читается", C.last_delivery(home) == t0 - mn(7))
 chk("сутки и два часа", C.DELIVERY_FRESH == 26 * 3600)
+# ── narrowing the window (Quality 16.12): a job that came due after the last delivery and did not arrive — the service stopped
+W = os.path.join(home, "work"); os.makedirs(os.path.join(W, "schedule"))
+def setup(jobs, user="Часовой пояс — Asia/Tashkent\n"):
+    open(os.path.join(W, "USER.md"), "w", encoding="utf-8").write(user); json.dump({"jobs": jobs}, open(os.path.join(W, "schedule", "jobs.json"), "w", encoding="utf-8"), ensure_ascii=False)
+at = lambda h, m=0, d=0: t0.replace(hour=h, minute=m) + datetime.timedelta(days=d)        # t0 — понедельник 04.05.2026, 09:00 по Ташкенту
+HOURLY = {"id": "chas", "cron": "0 * * * *", "text": "x", "enabled": True}
+setup([HOURLY])
+chk("задача раз в час, доставлена в 10:00: в 10:50 и в 11:14 опоздания нет; в 11:16 — срок 11:00 прошёл", C.overdue(home, at(10, 0), at(10, 50)) is None and C.overdue(home, at(10, 0), at(11, 14)) is None and C.overdue(home, at(10, 0), at(11, 16)) == at(11))
+chk("доставка пришла на пять секунд позже своего срока — следующий срок считается от неё, а не этот же", C.overdue(home, at(10, 0) + datetime.timedelta(seconds=5), at(10, 40)) is None)
+for imya, zad in (("на паузе", dict(HOURLY, enabled=False)), ("разовая (at)", dict(HOURLY, at=at(10, 30).isoformat())), ("с дешёвой проверкой (check)", dict(HOURLY, check="inbox")),
+                  ("срок действия вышел", dict(HOURLY, expires="2026-05-03")), ("с нечитаемым расписанием", dict(HOURLY, cron="каждый час")), ("без расписания", {"id": "x"}), ("с именем, которое служба не принимает", dict(HOURLY, id="Отчёт за день")), ("без имени", {"cron": "0 * * * *"})):
+    setup([zad]); chk("задача %s — молчание для неё норма: опоздания нет" % imya, C.overdue(home, at(10), at(15)) is None)
+setup([dict(HOURLY, expires="2026-05-04")]); chk("срок действия — сегодня: задача ещё живая, опоздание видно", C.overdue(home, at(10), at(11, 16)) == at(11))
+NOCH = {"id": "noch", "cron": "0 23 * * *", "text": "x", "enabled": True}
+setup([NOCH])
+chk("срок в тихие часы (23:00): ждёт их конца — в 23:30 и в 08:14 утра опоздания нет, в 08:16 — есть, срок 08:00", C.overdue(home, at(20), at(23, 30)) is None and C.overdue(home, at(20), at(8, 14, 1)) is None and C.overdue(home, at(20), at(8, 16, 1)) == at(8, 0, 1))
+setup([dict(NOCH, quiet="ignore")]); chk("та же задача с quiet «ignore» — в 23:16 уже опоздала", C.overdue(home, at(20), at(23, 16)) == at(23))
+setup([dict(NOCH, cron="30 6 * * *")]); chk("срок 06:30 утром в тихие часы — тоже ждёт 08:00", C.overdue(home, at(20), at(7, 30, 1)) is None and C.overdue(home, at(20), at(8, 16, 1)) == at(8, 0, 1))
+setup([NOCH], "Часовой пояс — Asia/Tashkent\nТихие часы — 23:30–07:00\n"); chk("свои тихие часы из USER.md (23:30–07:00 → с 23 до 7): срок 23:00 ждёт 07:00", C.overdue(home, at(20), at(7, 10, 1)) is None and C.overdue(home, at(20), at(7, 16, 1)) == at(7, 0, 1))
+chk("тихие часы: строки нет — 22–8; есть — по ней", C.quiet_hours("") == (22, 8) and C.quiet_hours(None) == (22, 8) and C.quiet_hours("Тихие часы — 21:00–09:00") == (21, 9) and C.quiet_hours("Тихие часы - 0-6") == (0, 6))
+setup([dict(HOURLY, created=at(12, 30).isoformat())]); chk("задача создана позже последней доставки — первый её срок после создания (13:00), а не раньше", C.overdue(home, at(10), at(13, 10)) is None and C.overdue(home, at(10), at(13, 16)) == at(13))
+setup([dict(HOURLY, cron="0 9 * * *"), HOURLY, dict(HOURLY, id="den", cron="0 12 * * *")]); chk("несколько задач: называется самый ранний пропущенный срок", C.overdue(home, at(9, 0), at(14)) == at(10))
+setup([{"id": "ny", "cron": "0 9 * * *", "text": "x"}], "Часовой пояс — America/New_York\n"); ny = zoneinfo.ZoneInfo("America/New_York")
+n9 = datetime.datetime(2026, 5, 4, 9, 0, tzinfo=ny)
+chk("срок считается в поясе хозяина: 09:00 Нью-Йорка — это 18:00 Ташкента", C.overdue(home, at(10), at(18, 10)) is None and C.overdue(home, at(10), at(18, 16)) == n9)
+open(os.path.join(W, "schedule", "jobs.json"), "w").write("{broken"); chk("расписание не читается — опоздания не выдумываю", C.overdue(home, at(10), at(15)) is None)
+open(os.path.join(W, "schedule", "jobs.json"), "w").write("[1, 2]"); chk("расписание не того вида — без падения", C.overdue(home, at(10), at(15)) is None)
+# what the service drops or holds in silence must not look like a stopped service (Quality 16.12 21:11)
+setup([dict(HOURLY, catchup="skip")]); chk("задача с catchup «skip» пропустила срок — не тревога: опоздавший срок служба отбрасывает", C.overdue(home, at(10), at(15)) is None)
+setup([dict(HOURLY, catchup="skip"), dict(HOURLY, id="den", cron="0 12 * * *")]); chk("рядом обычная задача с пропущенным сроком — тревога по ней", C.overdue(home, at(10), at(15)) == at(12))
+setup([HOURLY, dict(HOURLY, id="hoz", by="owner", cron="30 * * * *")]); open(EV, "w").close()
+ev(at(23, 0, -1), job="chas")                                                    # вчерашняя доставка в потолок сегодняшнего дня не идёт
+for m in (1, 2, 3): ev(at(9, m), job="chas")
+KAP = {"MILA_FIRES_PER_DAY": "3"}
+chk("потолок срабатываний задач Милы исчерпан (3 из 3 за сегодня) — её задача до конца суток в счёт не идёт; задача хозяина — идёт", C.overdue(home, at(9, 3), at(11, 50), KAP) == at(9, 30) and C.overdue(home, at(9, 3), at(11, 50), {"MILA_FIRES_PER_DAY": "3", "MILA_OWNER_FIRES_PER_DAY": "0"}) is None)
+chk("вчерашняя доставка в сегодняшний потолок не идёт: при потолке 4 и трёх сегодняшних опоздание видно", C.overdue(home, at(9, 3), at(11, 50), {"MILA_FIRES_PER_DAY": "4", "MILA_OWNER_FIRES_PER_DAY": "0"}) == at(10))
+chk("потолок 4 при трёх доставках — не исчерпан: опоздание видно; потолок по умолчанию — 300", C.overdue(home, at(9, 3), at(11, 50), {"MILA_FIRES_PER_DAY": "4"}) == at(9, 30) and C.FIRES_PER_DAY == 300 and C.overdue(home, at(9, 3), at(9, 20), {}) is None)
+setup([HOURLY]); chk("потолок исчерпан — и alive() не поднимает тревогу: жив по доставке", C.alive(home, at(11, 50), KAP) == (True, at(9, 3), "delivery"))
+chk("без потолка та же картина — не жив", C.alive(home, at(11, 50), {})[0] is False)
+chk("в переменной потолка мусор — берётся 300, без падения", C.overdue(home, at(9, 3), at(11, 50), {"MILA_FIRES_PER_DAY": "много"}) == at(10))
+chk("deliveries(): от новых к старым, с именем задачи", list(C.deliveries(home)) == [(at(9, 3), "chas"), (at(9, 2), "chas"), (at(9, 1), "chas"), (at(23, 0, -1), "chas")])
+# alive() с этим правилом
+setup([HOURLY]); open(EV, "w").close(); ev(at(10, 0))
+chk("жив по доставке, пока следующий срок не пропущен: 10:50 — да", C.alive(home, at(10, 50), E) == (True, at(10, 0), "delivery"))
+chk("срок 11:00 прошёл, доставки нет — не жив; «когда» — последняя доставка, «по чему» — доставка", C.alive(home, at(11, 16), E) == (False, at(10, 0), "delivery"))
+ev(at(11, 0)); chk("задача 11:00 пришла — снова жив", C.alive(home, at(11, 16), E) == (True, at(11, 0), "delivery"))
+beat(st, "ivan", at(13, 14)); chk("свежая отметка главнее пропущенного срока: жив по отметке", C.alive(home, at(13, 16), E) == (True, at(13, 14), "beat")); shutil.rmtree(st)
+chk("четверть часа", C.DUE_GRACE == 900)
 shutil.rmtree(T, ignore_errors=True)
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

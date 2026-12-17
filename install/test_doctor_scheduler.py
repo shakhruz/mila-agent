@@ -43,11 +43,11 @@ try:
     def delivered(age_s):
         t = dt.datetime.fromtimestamp(machine_now(), dt.timezone.utc) - dt.timedelta(seconds=age_s)
         open(EV, "w", encoding="utf-8").write(json.dumps({"params": {"content": "[⏰ расписание] utro", "meta": {"user": "Расписание", "ts": t.isoformat(), "ritual": "cron", "job": "utro"}}}) + "\n")
-    beat(None); delivered(3 * 3600); r = row()
-    check("отметки не видно, задача доставлена три часа назад — зелёная: «задачи приходят», без «ни разу»", r["level"] == "ok" and "jobs arrive" in r["detail"] and "not visible" in r["detail"] and "never" not in r["detail"], r)
+    beat(None); delivered(60); r = row()
+    check("отметки не видно, задача доставлена минуту назад — зелёная: «задачи приходят», без «ни разу»", r["level"] == "ok" and "jobs arrive" in r["detail"] and "not visible" in r["detail"] and "never" not in r["detail"], r)
     r = row(MILA_LANG="ru"); check("по-русски: «работает — задачи приходят … отметка прохода из этого дома не видна»", r["level"] == "ok" and "задачи приходят" in r["detail"] and "не видна" in r["detail"], r)
     delivered(27 * 3600); r = row(); check("последняя доставка 27 часов назад и отметки нет — жёлтая, как раньше", r["level"] == "warn" and "never" in r["detail"], r)
-    beat(400); delivered(3 * 3600); r = row(); check("отметка видна, старая и новее последней доставки — жёлтая с её датой", r["level"] == "warn" and "never" not in r["detail"], r)
+    beat(400); delivered(3600); r = row(); check("отметка видна, старая и новее последней доставки — жёлтая с её датой", r["level"] == "warn" and "never" not in r["detail"], r)
     beat(400); delivered(60); r = row(); check("отметка старая, задача доставлена после неё — зелёная, по доставке", r["level"] == "ok" and "jobs arrive" in r["detail"], r)
     beat(30); delivered(60); r = row(); check("свежая отметка — зелёная прежней строкой «last pass at»", r["level"] == "ok" and r["detail"].startswith("passing — last pass at "), r)
     # an update half-way: a newer doctor beside an older raspisanie skill (no alive()) — the pass mark alone, as before, and no crash
@@ -57,6 +57,14 @@ try:
     beat(None); delivered(60); r = row(); check("старый навык рядом с новым доктором: отметки нет — жёлтая «ни разу», без падения", r["level"] == "warn" and "never" in r["detail"], r)
     beat(30); r = row(); check("старый навык: свежая отметка — зелёная", r["level"] == "ok" and r["detail"].startswith("passing — last pass at "), r)
     shutil.rmtree(os.path.join(HOME, ".claude", "skills"))
+    # the window is the job's own period, not a day: a job came due after the last delivery and did not arrive — not passing
+    import zoneinfo
+    tk = dt.datetime.fromtimestamp(machine_now(), zoneinfo.ZoneInfo("Asia/Tashkent")) - dt.timedelta(hours=1)      # no USER.md — the owner's zone is Tashkent
+    jobs(dict(J, id="chas-nazad", cron="%d %d * * *" % (tk.minute, tk.hour), quiet="ignore"))
+    beat(None); delivered(3 * 3600); r = row()
+    check("задача должна была прийти час назад, последняя доставка три часа назад — жёлтая, с датой последней доставки", r["level"] == "warn" and "never" not in r["detail"] and "last pass: " in r["detail"], r)
+    delivered(30 * 60); r = row(); check("та же задача доставлена полчаса назад — зелёная, по доставке", r["level"] == "ok" and "jobs arrive" in r["detail"], r)
+    jobs(J, dict(J, id="vecher"))
     os.remove(EV); beat(None)
     open(os.path.join(WORK, "schedule", "jobs.json"), "w").write("{broken"); r = row(); check("расписание не читается — зелёная «задач нет», без падения", r["level"] == "ok", r)
 finally:

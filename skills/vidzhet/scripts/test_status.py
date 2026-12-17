@@ -53,7 +53,7 @@ try:
     open(BEAT, "w").write("вчера"); r = S.status("planirovshchik"); chk("в отметке не время — «стоит», без падения", r["state"] == "down" and nums(r)[0] == "2", r)
     EVW = os.path.join(HOME, ".claude", "channels", "telegram", "inbound", "events.jsonl"); os.makedirs(os.path.dirname(EVW), exist_ok=True)
     def delivered(ago_s): open(EVW, "w", encoding="utf-8").write(json.dumps({"params": {"meta": {"user": "Расписание", "ts": (now - dt.timedelta(seconds=ago_s)).isoformat(), "ritual": "cron", "job": "utro"}}}) + "\n")
-    os.remove(BEAT); delivered(3600); r = S.status("planirovshchik"); chk("отметки не видно, задача доставлена час назад — служба жива, не «стоит»", r["state"] != "down", r)
+    os.remove(BEAT); delivered(60); r = S.status("planirovshchik"); chk("отметки не видно, задача доставлена минуту назад — служба жива, не «стоит»", r["state"] != "down", r)
     delivered(27 * 3600); r = S.status("planirovshchik"); chk("доставка 27 часов назад, отметки нет — «стоит»", r["state"] == "down", r)
     shutil.rmtree(os.path.join(HOME, ".claude", "channels"))
     beat(20)

@@ -14,6 +14,8 @@
   last_beat(дом) → время последнего прохода службы для этого дома (или None): по нему сторож и доктор судят, жив ли Планировщик
   last_delivery(дом) → время последней задачи, которую служба доставила в дом (или None) — вторая улика, когда отметки не видно
   alive(дом, сейчас) → (жив ли, когда, по чему: "beat" | "delivery" | None) — одно правило для доктора, сторожа отправки и виджета
+  overdue(дом, последняя доставка, сейчас) → срок задачи, которая должна была прийти после неё и не пришла (или None)
+  quiet_hours(текст USER.md) → тихие часы хозяина (с, до): одно правило для службы и для суждения «задача опоздала»
 """
 import datetime
 import json
@@ -58,16 +60,14 @@ EVENTS = os.path.join(".claude", "channels", "telegram", "inbound", "events.json
 _CHUNK, _CHUNKS = 1 << 20, 8
 
 
-def last_delivery(home, since=None):
-    """The time of the newest job the Scheduler delivered into this home (an event with ritual «cron» in events.jsonl), or None.
-    The service leaves its pass mark OUTSIDE the home; in a container that folder may simply not be mounted — the mark is not
-    visible while jobs arrive on time. A delivered job is a pass too. Read from the end, at most eight megabytes; `since` stops
-    the search at events older than it."""
+def deliveries(home):
+    """The jobs the Scheduler delivered into this home, newest first: (time, job id) for every event with ritual «cron» in
+    events.jsonl. Read from the end by parts, at most eight megabytes; broken lines and times without a zone are skipped."""
     p = os.path.join(os.path.realpath(home), EVENTS)
     try:
         size = os.path.getsize(p); f = open(p, "rb")
     except OSError:
-        return None
+        return
     with f:
         end, tail = size, b""
         for _ in range(_CHUNKS):
@@ -84,21 +84,115 @@ def last_delivery(home, since=None):
                 except (ValueError, KeyError, TypeError, AttributeError):
                     continue
                 if at.tzinfo is None: continue
-                return None if since is not None and at < since else at
+                yield at, str(meta.get("job") or "")
+
+
+def last_delivery(home, since=None):
+    """The time of the newest job the Scheduler delivered into this home, or None; `since` — None when it is older than that.
+    The service leaves its pass mark OUTSIDE the home; in a container that folder may simply not be mounted — the mark is not
+    visible while jobs arrive on time. A delivered job is a pass too."""
+    for at, _job in deliveries(home):
+        return None if since is not None and at < since else at
     return None
+
+
+DUE_GRACE = 15 * 60          # a due job not delivered a quarter of an hour after its time — the service is not passing
+
+
+def quiet_hours(user_md_text):
+    """The owner's quiet hours from USER.md («Тихие часы — 22:00–08:00») as (from, to) in whole hours; no line — (22, 8).
+    One rule for the service (it holds a job till they end) and for whoever judges whether a job is overdue."""
+    q = re.search(r"Тихие часы\s*[—-]\s*(\d{1,2})(?::\d\d)?\s*[–-]\s*(\d{1,2})", user_md_text or "")
+    return (int(q.group(1)), int(q.group(2))) if q else (22, 8)
+
+
+def _in_quiet(t, quiet):
+    a, b = quiet
+    return (a <= t.hour or t.hour < b) if a > b else (a <= t.hour < b)
+
+
+def _read(path, limit=1 << 20):
+    try:
+        with open(path, encoding="utf-8") as f: return f.read(limit)
+    except (OSError, ValueError):
+        return ""
+
+
+def overdue(home, sent, now, env=None):
+    """Has a job come due after the last delivery and stayed undelivered? → the time it should have fired by, or None.
+    For every job the service would deliver without conditions: the first slot after `sent` (and after the job was created);
+    a slot inside the owner's quiet hours fires when they end. That moment plus DUE_GRACE is behind `now` — overdue.
+    Left out, because for them silence is normal: paused and expired jobs, one-off jobs («at»), jobs with a cheap check first
+    («check» — nothing found, nothing delivered), jobs that drop a late slot (catchup «skip»), jobs of a pool whose daily budget
+    of fires is used up, jobs whose schedule cannot be read or whose id the service does not accept."""
+    work = os.path.join(os.path.realpath(home), "work"); user = _read(os.path.join(work, "USER.md"))
+    tz, quiet = owner_tz(user), quiet_hours(user)
+    try:
+        doc = json.loads(_read(os.path.join(work, "schedule", "jobs.json")) or "{}")
+        jobs = [j for j in (doc.get("jobs") or []) if isinstance(j, dict)] if isinstance(doc, dict) else []
+    except ValueError:
+        return None
+    now, sent, late = now.astimezone(tz), sent.astimezone(tz), []
+    for j in jobs:
+        if not j.get("enabled", True) or j.get("at") or j.get("check") or not re.fullmatch(r"[a-z0-9-]{1,40}", str(j.get("id") or "")): continue
+        if j.get("catchup") == "skip": continue          # a slot the service came to more than five minutes late is dropped, not delivered
+        try:
+            if j.get("expires") and now.date() > datetime.date.fromisoformat(str(j["expires"])): continue
+            since = sent
+            if j.get("created"):
+                born = datetime.datetime.fromisoformat(str(j["created"]))
+                if born.tzinfo is not None and born.astimezone(tz) > since: since = born.astimezone(tz)
+            slot = parse(str(j.get("cron") or "")).next_after(since)
+        except (ValueError, TypeError):
+            continue
+        if slot is None: continue
+        if j.get("quiet", "respect") == "respect" and _in_quiet(slot, quiet):
+            end = slot.replace(hour=quiet[1], minute=0, second=0, microsecond=0)
+            slot = end if end > slot else end + datetime.timedelta(days=1)
+        if now - slot > datetime.timedelta(seconds=DUE_GRACE): late.append((slot, _pool(j)))
+    if not late: return None
+    full = _pools_full(home, jobs, now, env)             # read the day's deliveries only when something looks late
+    late = [slot for slot, pool in late if pool not in full]
+    return min(late) if late else None
+
+
+FIRES_PER_DAY = 300          # the service's daily budget of fires per home, for Mila's jobs and for the owner's separately
+
+
+def _pool(j):
+    return "mila" if j.get("by", "mila") == "mila" else "owner"
+
+
+def _pools_full(home, jobs, now, env=None):
+    """The budgets used up today: the service delivers at most N fires a day per home for Mila's jobs and N for the owner's;
+    a job over the budget waits till tomorrow in silence. Counted from the deliveries since the owner's midnight."""
+    env = os.environ if env is None else env
+    def cap(name):
+        try: return int(env.get(name) or FIRES_PER_DAY)
+        except ValueError: return FIRES_PER_DAY
+    caps = {"mila": cap("MILA_FIRES_PER_DAY"), "owner": cap("MILA_OWNER_FIRES_PER_DAY")}
+    pools = {str(j.get("id") or ""): _pool(j) for j in jobs}; n = {"mila": 0, "owner": 0}
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    for at, job in deliveries(home):
+        if at < midnight: break
+        n[pools.get(job, "mila")] += 1
+    return {k for k in n if n[k] >= caps[k]}
 
 
 def alive(home, now=None, env=None):
     """Is the Scheduler passing for this home? → (yes/no, when, by what: "beat", "delivery" or None).
     A fresh pass mark — yes. No fresh mark (not visible from this home, or old): a job delivered within DELIVERY_FRESH and after
-    the mark — yes, by delivery. Otherwise no; `when` is the newest of the two that was seen, None if nothing was."""
+    the mark — yes, by delivery, unless another job has come due since and was not delivered (overdue): then the service
+    stopped after that delivery. Otherwise no; `when` is the newest of the two that was seen, None if nothing was."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     beat = last_beat(home, env)
     if beat is not None and (now - beat).total_seconds() <= BEAT_FRESH:      # a mark from the future: the service clock runs ahead — alive
         return True, beat, "beat"
     sent = last_delivery(home, since=now - datetime.timedelta(seconds=DELIVERY_FRESH))
     if sent is not None and sent <= now + datetime.timedelta(seconds=BEAT_FRESH) and (beat is None or sent > beat):
-        return True, sent, "delivery"
+        if overdue(home, sent, now, env) is None:
+            return True, sent, "delivery"
+        return False, sent, "delivery"
     return False, beat, ("beat" if beat is not None else None)
 
 

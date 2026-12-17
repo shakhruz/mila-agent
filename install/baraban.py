@@ -78,8 +78,7 @@ def append_in_home(home, rel, line):
 def user_md(home):
     t = read_in_home(home, "work/USER.md") or ""
     tz = C.owner_tz(t)      # one rule with mila-cron and the send guard
-    q = re.search(r"Тихие часы\s*[—-]\s*(\d{1,2})(?::\d\d)?\s*[–-]\s*(\d{1,2})", t)
-    return tz, ((int(q.group(1)), int(q.group(2))) if q else (22, 8))
+    return tz, C.quiet_hours(t)      # one rule with whoever judges whether a job is overdue (cronspec.overdue)
 
 
 def in_quiet(t, quiet):
