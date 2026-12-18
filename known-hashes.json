@@ -1,27 +1,49 @@
 {
 "files": {
 "{claude}/hooks/backup.py": [
+"03968a7133608089",
+"043c1c6220d981d9",
+"0f2e552134db907c",
 "15592a49bea6f03c",
 "15c113446bd2014d",
 "3969b443a20f67b6",
 "3c53f6bc32502b48",
+"40a32e8ec8c62cfb",
+"49224c19fc59efae",
 "631969fc4b4948c7",
 "67dbf364c6624ad5",
+"6a2e9e800055c16a",
+"6b0519f969bd848c",
+"73298fb1da5199e7",
+"73c329f61204928a",
 "86e7ff03dc6cee19",
+"a9152f85a84655b7",
 "aa5cadda8db9a43e",
+"ab8cde4cb126d401",
+"ae77a9547a729610",
+"b195e1ab883ed99f",
+"b506bd3a3ffa3395",
+"baeb8f11dcd4f11e",
+"bce2d5505f13e08e",
 "d4b4f6b48e4df535",
-"daa16000e4a36af9"
+"daa16000e4a36af9",
+"eaa4aeba3fb4d04d"
 ],
 "{claude}/hooks/baraban.py": [
 "04ce1450db214b85",
+"098b40e0f52983ba",
 "4e6f7d2c2aea2cc1",
 "59713c6baaf9189b",
 "737f4e463be82940",
+"74fd8f0469d66b32",
 "92d9575f0aac7c73",
 "c0bc1b5229afd663",
 "c27c348ace4bb816",
 "c87b5e0a8bf7b976",
-"eee37f658609b48e"
+"cd1e175d2ba8a211",
+"eee37f658609b48e",
+"fb599670805cd57a",
+"fd150c5467b79ebe"
 ],
 "{claude}/hooks/birth.py": [
 "0294ae1735afa642",
@@ -71,6 +93,8 @@
 "6a33d290455f0ff2",
 "8f074ebdd7f43da7",
 "9a1b829d05ed7553",
+"a474f504c501bad6",
+"c528ebb2ccf53411",
 "d43c72421fb12ebe",
 "e1b404d0f8f4eac8"
 ],
@@ -82,18 +106,27 @@
 "0c4623d1eac1110e"
 ],
 "{claude}/hooks/doctor.py": [
+"1137c0950131ca46",
+"1202e056571f0b43",
 "288a045d6ddbf465",
 "2e83b87e4524b9e9",
+"383bedbdbfc7d670",
+"3cc6f4c57b5bebe0",
 "43e4daaa9921e518",
+"44d031d27fc38114",
 "4f318c0746482274",
 "5334275c17f61f06",
 "5e553d71c9e49201",
+"612a055835b35749",
 "765c604618b4753e",
 "78536519efc8ccc6",
 "8482e0fe1b0b063a",
 "865117127bf8be29",
 "b0e073d722377951",
+"b3257496123f419a",
+"b76177afebb85a89",
 "bf334428637c6325",
+"d2d2d41274bd7690",
 "edb67b84f2741e16",
 "f04119d7288ebfba"
 ],
@@ -104,6 +137,10 @@
 "{claude}/hooks/envelope.py": [
 "7f83c46ee6bbdece",
 "be56fbc29b5dcd6c"
+],
+"{claude}/hooks/guard_check.py": [
+"166ee798639a7e40",
+"e29144d02fa1d8bc"
 ],
 "{claude}/hooks/hod-stream.py": [
 "4c3869ec83ce6d42",
@@ -118,38 +155,70 @@
 "05b7d74c8cd6f4d1",
 "08ec0276276badef",
 "312c0442cee4f2d8",
+"3d97ebd3891f3d5d",
 "47b0b83f83b64b85",
 "721bda6457611af3",
 "72a608dda95f10fe",
+"a43a69ed71e68513",
 "ba8650e98331c488",
 "bf54186c43ae08b8",
-"d1f6ff9f379eff64"
+"d095891cda08e032",
+"d1f6ff9f379eff64",
+"eb6468cb65d037e4"
 ],
 "{claude}/hooks/locales/en.json": [
 "1242050373e184c8",
+"17d41f45c0984a27",
 "19b9b10f86e6426e",
+"312178f87dc225fb",
 "8d9d82f2ac09fb22",
-"b44f11ebb49898d9"
+"a22094f9b7832b0b",
+"b38acd72edf0e0c6",
+"b44f11ebb49898d9",
+"d4c756c0ccf9203f",
+"ddbd954b06521a23",
+"f4816d0164b6ecc2"
 ],
 "{claude}/hooks/locales/ru.json": [
 "49b3e893be0a9215",
+"607963044a5182e0",
+"85be2a8dcbf33e6c",
+"8f36c68579e6e288",
 "a0ac7050a6111e64",
 "b351bb983a23feb1",
-"d553e7aa7796f825"
+"bf02df2fe242af62",
+"c9ec139a9c963725",
+"ce927a16c5814d52",
+"d553e7aa7796f825",
+"eaba0a86d5b4f256"
 ],
 "{claude}/hooks/locales/uz.json": [
+"04827a7cc9fd4737",
+"22724bcae364f474",
 "47936724d5c4bc10",
+"51075a21e5625f20",
+"5bec505188dfa7bc",
+"857358378a7a1718",
 "8eddafd2c9390c1d",
 "af646fabd5fc8f6e",
+"cd1191917802c110",
 "e18e81fccd689159",
+"f6d0df4e24f53656",
 "f8de9b6fef5807f3"
 ],
 "{claude}/hooks/locales/zh.json": [
+"168aa227fe0cd052",
+"269a136294c79b5b",
+"3a87b518b5ed22c9",
 "4c5520e5c69b018c",
+"66dcc01ba05bb3c2",
 "7f3a3fa75a815de4",
+"87b2b1fe2b209135",
 "958c300442c50c73",
 "95bd1759f50613b8",
-"abc2b06ee2cb1362"
+"abc2b06ee2cb1362",
+"c32baa74791d05a2",
+"cdb1238269491d1e"
 ],
 "{claude}/hooks/mila-run-settings.json": [
 "484658d677a4e99b",
@@ -221,6 +290,7 @@
 "{claude}/hooks/send-guard.py": [
 "0eee0460cee123e3",
 "2354dfedcfa4d34a",
+"2363d6dafca3f0e6",
 "2a1e6a5f1715e89c",
 "2b7c43f92dd515fa",
 "2c5d6675c1d772a1",
@@ -239,6 +309,7 @@
 "6d73331e9aac3c4a",
 "7461ac8186167aa3",
 "76ef42e8ea75b56c",
+"9d46b82c82f2fbb0",
 "a98b2621a0ef1d74",
 "acb321774a7a3a18",
 "acdea55b8424374d",
@@ -249,12 +320,14 @@
 "fd587c0be9942d8d"
 ],
 "{claude}/hooks/session-start.py": [
+"00c6113f2bf770f5",
 "0a1f227bb0bc910a",
 "5b72b4ebc321c6b8",
 "84dd8f3ffeda1083",
 "91f5207063904945",
 "b3e7a7cc3cf9a7c8",
-"c3d93be8470012f5"
+"c3d93be8470012f5",
+"f293aae8be532180"
 ],
 "{claude}/hooks/shell_name.py": [
 "7599830453d55caa",
@@ -272,21 +345,37 @@
 "70079691b9b63160",
 "fca77dbc25d41395"
 ],
+"{claude}/hooks/test_backup_encrypt.py": [
+"0e9907f008c638f9",
+"1a7a91d84f0584d9",
+"648b9fbe1dad6acd",
+"cffab4659f0ab643",
+"f9151b1cd0406b77"
+],
 "{claude}/hooks/test_backup_keys.py": [
 "7c130ab5da41de2e",
 "7c20584ac690255f",
 "a8c4d0786e14f6f0",
 "bc2f6bc470f23fbe"
 ],
+"{claude}/hooks/test_backup_space.py": [
+"5c35eacf9e1a6535",
+"7d8d080433e145b2",
+"e88e2805a747b45c"
+],
 "{claude}/hooks/test_baraban.py": [
+"20b8e4c96a091e85",
 "2d6592864eaa4be0",
 "2dcf370efda175be",
+"50ea7e613d93fcb4",
 "6109c54fdc27670f",
 "76ea62ed262cd459",
 "95e7406053ce9d17",
 "b73d6c00141f7594",
+"b747a9585ae0cc7b",
 "d07af19965656304",
-"d26827c6f82f07b4"
+"d26827c6f82f07b4",
+"fcca6fb1b6409eac"
 ],
 "{claude}/hooks/test_birth.py": [
 "011c544b22957281",
@@ -302,6 +391,9 @@
 "823031374793365b",
 "b47d09910d4bb775",
 "d268719cfbcf3b5d"
+],
+"{claude}/hooks/test_crons_keeper.py": [
+"c549023d4e61a7e2"
 ],
 "{claude}/hooks/test_doctor_acl.py": [
 "fbbfbc04b39b5c5b"
@@ -320,6 +412,8 @@
 "c86384299d4f7218"
 ],
 "{claude}/hooks/test_doctor_scheduler.py": [
+"727f00c7cf302e40",
+"bde68f47b52b58fb",
 "d3e17be61453f1ab"
 ],
 "{claude}/hooks/test_doctor_switches.py": [
@@ -346,6 +440,19 @@
 "89db214f79adbec6",
 "a8270bf44b7258d2"
 ],
+"{claude}/hooks/test_feeder_routed.py": [
+"2ee3c5e3ae256f7f",
+"5faa468a5fe8738d"
+],
+"{claude}/hooks/test_greeting_dm_only.py": [
+"46dac1c9d6486ac4",
+"9e342528758404a6"
+],
+"{claude}/hooks/test_guard_check.py": [
+"2140cc241d8ff0de",
+"3cdb8a228aeac00a",
+"69dadc8fcbe83c2a"
+],
 "{claude}/hooks/test_hod_stream.py": [
 "55c7f94d60afd3a2",
 "de0c51395516111f"
@@ -370,6 +477,14 @@
 "{claude}/hooks/test_limit_probe_clock.py": [
 "057df35fc1afe4bb",
 "2a04ff8d6b1d9b79"
+],
+"{claude}/hooks/test_limit_reset.py": [
+"2f3e65d1f8f8c204",
+"31221c90138c106c",
+"7ce60689c9e60276",
+"9faf33f748b2bf15",
+"af045cbf06e4b384",
+"c6a555213c354823"
 ],
 "{claude}/hooks/test_login_watch.py": [
 "23c2ea4e24fbc0a1",
@@ -398,13 +513,16 @@
 "{claude}/hooks/test_next_move.py": [
 "0abfdf7bfacaaf65",
 "4d4594667483f86d",
+"591136a3c9320ffa",
 "974147abdcc27a69",
 "a763a7a0318e9117",
 "aef4c46ac7f4e9d4",
 "b1c9c2f3eb8569c0",
+"bf2a0eaaadc2f310",
 "dfef554a9ec62c6b",
 "e9234399709a4ca5",
 "ec2a670193d45a0d",
+"f9683b00ce279315",
 "fcc5fddf6fbcdc5c"
 ],
 "{claude}/hooks/test_onboard.py": [
@@ -485,6 +603,9 @@
 "6e9ed8ff042e3cf7",
 "6f07c77beed11008",
 "e0e0f80d1ea4d4d2"
+],
+"{claude}/hooks/test_usage_collect.py": [
+"7fdf3314b7049aed"
 ],
 "{claude}/hooks/tg_delivery.py": [
 "605deab74e8294db",
@@ -720,6 +841,7 @@
 "f53dd854b16f7eca"
 ],
 "{claude}/skills/mila-in-chat": [
+"14a846a7da858e67",
 "3b893628375b32e0",
 "641ae137c73380a7",
 "64661e489b340f56",
@@ -770,6 +892,7 @@
 "40cf9ab4bae4ed7a",
 "4550dc7a6474b880",
 "50ff654bb17782be",
+"79c391aa46cc63b7",
 "7cdf2aef3d5be598",
 "7e801e74371cee94",
 "9fc4367dfbb5b043",
@@ -823,6 +946,7 @@
 "6ac89fd78683e475",
 "6f2eccceebc987d1",
 "94f1af8690662381",
+"96328e571ca81120",
 "a9c908771c6bf0c0"
 ],
 "{claude}/skills/own-inbox": [
@@ -899,6 +1023,7 @@
 ],
 "{claude}/skills/raspisanie": [
 "0e87aea71d8197e8",
+"48554bb4116560d9",
 "54b837354f85e147",
 "ebc1f9d109bc58f2",
 "ece60c8d0d7027ab"
@@ -936,10 +1061,12 @@
 "eb66150af61b3c7e"
 ],
 "{claude}/skills/shturman": [
+"0d23ce814c8d31bb",
 "4a75b8ed25eeedcb",
 "f579ffa235ebb279"
 ],
 "{claude}/skills/sleduyushchij-hod": [
+"addda079490ea446",
 "c71d333e5c23db55"
 ],
 "{claude}/skills/sluh": [
@@ -1066,18 +1193,24 @@
 "415bcfc29845d2ab",
 "4162191b10fb28a6",
 "55b04fa0061e0f72",
+"5920c90c6b36a95d",
+"59af54d004304155",
 "5bff1840cad2922e",
+"6833756841f3363f",
 "6ed90e1d4c81a052",
 "80a88d6ed871c86b",
+"80c261619c99d5b4",
 "89b024b714c9a702",
 "989d60771178e583",
 "a4cea6f4df769998",
+"b53185f37a1a50da",
 "b5bc569e4600e313",
 "b7559dcceb1dcadf",
 "b88e35b9b3b89389",
 "b9a2dc4735553699",
 "c30e89fd31ffe75f",
 "e634d3a2a32baca1",
+"ea677029ba2d0224",
 "fa7954f8501b249b"
 ],
 "{work}/CONSTITUTION.md": [
