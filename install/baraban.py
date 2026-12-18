@@ -292,6 +292,7 @@ def tick(home, slug, owner="", state_dir=None, now=None, beat_dir=None):
             if not js.get("expired_told"):
                 fired.append((jid, now, "[⏰ расписание] %s — срок задачи вышел %s. Продлить? %s extend %s ГГГГ-ММ-ДД, или rm." % (jid, exp, MC, jid), "expired"))
             return
+        js.pop("expired_told", None)                          # срок снова в будущем (продлили): когда выйдет ещё раз — спросим ещё раз, а не промолчим
         created = dt.datetime.fromisoformat(j["created"]).astimezone(tz) if j.get("created") else now
         last = dt.datetime.fromisoformat(js["last"]).astimezone(tz) if js.get("last") else created
         if j.get("at"):                                       # v4: разовое дело на дату — один раз, потом только сторож итога

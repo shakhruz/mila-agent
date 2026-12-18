@@ -56,6 +56,16 @@ f = tick(far); last = [x for x in events() if x["params"]["meta"]["job"] == "utr
 check("срок вышел → одно «продлить?»", "utro" in f and "Продлить" in last, last)
 check("в «продлить?» — полная команда extend", "python3 ~/.claude/skills/raspisanie/mila_cron.py extend utro" in last, last)
 check("…дальше тишина", "utro" not in tick(far + dt.timedelta(days=1)))
+# второе истечение срока: после «продлить» задача ходит снова, а когда срок выйдет ещё раз — вопрос приходит ещё раз (Кипр, 17.11–18.12: молчала месяц)
+novyj = (far + dt.timedelta(days=6)).date()
+mc("extend", "utro", novyj.isoformat(), now=far + dt.timedelta(days=1, hours=1))
+f = tick(far + dt.timedelta(days=2)); last = [x for x in events() if x["params"]["meta"]["job"] == "utro"][-1]["params"]["content"]
+check("продлили → задача снова приходит своим текстом, не вопросом", "utro" in f and "Утренний план" in last and "Продлить" not in last, last)
+far2 = dt.datetime.combine(novyj + dt.timedelta(days=1), dt.time(9, 1), TZ)
+f = tick(far2); last = [x for x in events() if x["params"]["meta"]["job"] == "utro"][-1]["params"]["content"]
+check("срок вышел ВТОРОЙ раз → снова одно «продлить?» с новой датой", "utro" in f and "Продлить" in last and novyj.isoformat() in last, (f, last))
+check("…и снова тишина до продления", "utro" not in tick(far2 + dt.timedelta(days=1)))
+far = far2 + dt.timedelta(days=1)
 # symlinked journal: not delivered, state unchanged (a fresh job — the first ones have expired by now)
 F = far + dt.timedelta(days=2); mc("add", "posle", "20 * * * *", "После", now=F)
 os.rename(EV, EV + ".real"); os.symlink(EV + ".real", EV)
