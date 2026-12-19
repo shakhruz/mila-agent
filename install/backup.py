@@ -21,6 +21,7 @@
   backup.py run --out DIR   # положить в конкретное место
   backup.py list            # какие архивы есть
   backup.py restore --file АРХИВ [--key КЛЮЧ] [--dry-run]   # на новой машине: разложить копию по местам
+  backup.py pd-key --dest ПАПКА   # отдельная копия ключа хранилища личных данных — в отдельное место, не в архив
   backup.py verify [--file АРХИВ] [--key КЛЮЧ] [--write | --write-on 1-7]   # репетиция: восстановится ли последняя копия (во временном доме; --write — с настоящей записью)
 """
 import argparse
@@ -95,7 +96,16 @@ def max_file_bytes():
 
 
 # Не кладём никогда. Не «забыли», а решили.
+# Ключ хранилища личных данных (навык pd-vault). Само хранилище лежит в рабочей папке и в копию идёт,
+# ключ — никогда: ключ рядом с хранилищем делает шифрование бессмысленным. Его держат отдельной копией в отдельном месте
+# (backup.py pd-key --dest …); в общей копии — только предупреждение «ключ хранится отдельно». Значение ключа не печатается нигде.
+PD_KEY = os.path.expanduser(os.environ.get("PD_KEY") or "~/.config/mila/pd.key")
+PD_VAULT = os.path.expanduser(os.environ.get("PD_VAULT") or os.path.join(WORK, "state", "pd", "vault.enc"))
+PD_MARK = ".pd-key-copy.json"   # отметка рядом с архивами: где лежит отдельная копия ключа и когда сделана (самого ключа в ней нет)
+PD_WARN = "ключ хранилища личных данных в эту копию не входит — хранится отдельно; без него ярлыки ⟦…⟧ не раскрыть"
+
 NEVER = [
+    (PD_KEY, "ключ хранилища ПДн"),
     (os.path.join(STATE, ".env"), "токен бота"),
     (os.path.expanduser("~/.claude/.credentials.json"), "учётные данные"),
 ]
@@ -353,6 +363,84 @@ def remote_latest(target):
     return (name, hours, "")
 
 
+def _inside(path, parent):
+    path, parent = os.path.realpath(path), os.path.realpath(parent)
+    return path == parent or path.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+def pd_key_state(out_dir):
+    """Что с ключом хранилища личных данных. → (код, строка для человека).
+    'net' — хранилища и ключа нет, говорить не о чем; 'ok' — отдельная копия есть и совпадает с ключом на машине;
+    'net_klyucha', 'net_kopii', 'net_na_meste', 'ne_ta' — красные случаи. Значение ключа не печатается."""
+    if not os.path.exists(PD_VAULT) and not os.path.exists(PD_KEY):
+        return "net", ""
+    if not os.path.isfile(PD_KEY):
+        return "net_klyucha", ("🔴 Хранилище личных данных есть, а ключа на машине нет (%s): ярлыки не раскрыть — положите ключ из отдельной копии." % PD_KEY)
+    try:
+        mark = json.load(open(os.path.join(out_dir, PD_MARK), encoding="utf-8"))
+        kopiya, kogda = mark["file"], str(mark.get("when", ""))[:10]
+        if not isinstance(kopiya, str):
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError):
+        return "net_kopii", ("🔴 Ключ хранилища личных данных в копию не входит, а отдельной копии ключа нет: не станет машины — ярлыки не раскрыть.\n"
+                             "   Сделать: backup.py pd-key --dest <отдельное место: другой диск, носитель, сейф>")
+    try:
+        tot = open(kopiya, "rb").read() == open(PD_KEY, "rb").read()
+    except OSError:
+        return "net_na_meste", ("🔴 Отдельная копия ключа хранилища личных данных не читается там, где была: %s (носитель не подключён?) — проверьте или сделайте заново: backup.py pd-key --dest …" % kopiya)
+    if not tot:
+        return "ne_ta", ("🔴 Отдельная копия ключа хранилища личных данных не совпадает с ключом на машине: %s — ключ сменился, сделайте копию заново: backup.py pd-key --dest …" % kopiya)
+    return "ok", "🟢 Ключ хранилища личных данных хранится отдельно: %s (копия от %s, сверена с ключом на машине)." % (kopiya, kogda or "?")
+
+
+def cmd_pd_key(out_dir, dest):
+    """Отдельная копия ключа хранилища личных данных — в отдельное место, не в архив и не туда, что идёт в архив.
+    Существующую копию заменяет (ключ мог смениться). Значение ключа не печатает."""
+    if not dest:
+        print("pd-key: нужен --dest (отдельное место для копии ключа: другой диск, носитель, сейф)", file=sys.stderr)
+        return 2
+    if os.path.islink(PD_KEY) or not os.path.isfile(PD_KEY):
+        print("🔴 pd-key: ключа хранилища личных данных нет (%s) — копировать нечего" % PD_KEY, file=sys.stderr)
+        return 1
+    dest = os.path.realpath(os.path.expanduser(dest))
+    net = None
+    if _inside(dest, out_dir):
+        net = "это папка архивов — ключ лёг бы рядом с копией хранилища"
+    elif _inside(dest, os.path.dirname(PD_KEY)):
+        net = "это та же папка, где лежит сам ключ, — не отдельное место"
+    else:
+        for k, src, _w in ITEMS:
+            if _inside(dest, src):          # и когда папки раздела ещё нет: появится — уедет в копию
+                net = "это место само идёт в общую копию (раздел «%s»)" % k
+                break
+    if net:
+        print("🔴 pd-key: сюда копию ключа не кладу: %s. Нужно отдельное место." % net, file=sys.stderr)
+        return 1
+    try:
+        os.makedirs(dest, mode=0o700, exist_ok=True)
+        klyuch = open(PD_KEY, "rb").read()
+        path = os.path.join(dest, "mila-pd-%s.key" % os.uname().nodename.split(".")[0])
+        tmp = path + ".part"
+        if os.path.lexists(tmp):
+            os.remove(tmp)
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(klyuch)
+        os.replace(tmp, path)
+        if open(path, "rb").read() != klyuch:
+            raise OSError("записанное не совпало с ключом")
+        os.makedirs(out_dir, mode=0o700, exist_ok=True)
+        mark = os.path.join(out_dir, PD_MARK)
+        with open(os.open(mark + ".part", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump({"file": path, "when": datetime.now(timezone.utc).astimezone().isoformat()}, f, ensure_ascii=False)
+        os.replace(mark + ".part", mark)
+    except OSError as e:
+        print("🔴 pd-key: копия ключа не записана: %s" % (e.strerror or e), file=sys.stderr)
+        return 1
+    print("🟢 отдельная копия ключа хранилища личных данных: %s (права 600, сверена). Значение ключа не печатаю." % path)
+    print("   Это место должно пережить потерю машины: носитель унесите, диск — не тот, где архивы.")
+    return 0
+
+
 def cmd_status(out_dir, target=None):
     print("Что нельзя восстановить, если машины не станет")
     print()
@@ -382,6 +470,9 @@ def cmd_status(out_dir, target=None):
         mark = "есть на машине" if os.path.exists(path) else "нет"
         print("  · %-22s %s" % (what, mark))
     print("  Секрет, уехавший в архив, потом всплывает в чужой копии.")
+    pd_line = pd_key_state(out_dir)[1]
+    if pd_line:
+        print(pd_line)
     print()
 
     rows = archives(out_dir)
@@ -618,7 +709,8 @@ def _restore_into(src, where, single, side, dry_run):
                     f.write(data)
                 os.utime(dst, (m.mtime, m.mtime))
     lost = sorted(set(sums) - seen) if sums is not None else []
-    return {"done": done, "checked": checked, "total": len(sums) if sums is not None else None, "lost": lost}
+    return {"done": done, "checked": checked, "total": len(sums) if sums is not None else None, "lost": lost,
+            "pd_key": bool(isinstance(man, dict) and man.get("pd_key"))}
 
 
 def cmd_restore(src, key=None, dry_run=False):
@@ -652,6 +744,8 @@ def cmd_restore(src, key=None, dry_run=False):
         if done["conflict"] and not dry_run:
             print("   расхождения не тронуты; версии из копии — %s" % side)
         print("   в копии нет секретов — введите заново: токен бота, вход в Claude, ключи сервисов; затем mila doctor")
+        if r.get("pd_key") and not os.path.isfile(PD_KEY):
+            print("   🟡 в копии есть хранилище личных данных, а ключ хранится отдельно: положите его из отдельной копии в %s (права 600) — иначе ярлыки не раскрыть" % PD_KEY)
         return 0 if not done["refused"] and not lost else 1
     finally:
         if tmpdir:
@@ -875,6 +969,8 @@ def cmd_run(out_dir, target=None, keep=3, encrypt_to=None):
 
     manifest = {"created": datetime.now(timezone.utc).astimezone().isoformat(),
                 "host": host, "items": [], "excluded": [w for _p, w in NEVER]}
+    if os.path.exists(PD_VAULT):            # в общей копии — только предупреждение
+        manifest["pd_key"] = PD_WARN
 
     if encrypt_to and not os.path.isfile(encrypt_to):
         print("🔴 нет сертификата клиента для шифрования: %s — копию не делаю" % encrypt_to, file=sys.stderr)
@@ -1000,6 +1096,9 @@ def cmd_run(out_dir, target=None, keep=3, encrypt_to=None):
         if not path:
             return 1
         print("   зашифрован: %s · %s" % (os.path.basename(path), human_size(os.path.getsize(path))))
+    pd_line = pd_key_state(out_dir)[1]      # копия есть, а раскрыть ярлыки после неё будет нечем — говорю сразу
+    if pd_line:
+        print(pd_line)
     ok = True
     if target:
         ok = ship(path, target)
@@ -1100,7 +1199,7 @@ def cmd_list(out_dir):
 def main():
     ap = argparse.ArgumentParser(description="Бэкап памяти агента")
     ap.add_argument("command", nargs="?", default="status",
-                    choices=["status", "run", "list", "decrypt", "restore", "verify"])
+                    choices=["status", "run", "list", "decrypt", "restore", "verify", "pd-key"])
     ap.add_argument("--out", default=DEFAULT_OUT, help="куда складывать архивы")
     ap.add_argument("--to", default=os.environ.get("MILA_BACKUP_TARGET"),
                     help="куда отправить копию: user@host:/path "
@@ -1115,7 +1214,7 @@ def main():
     ap.add_argument("--write", action="store_true", help="verify: полная репетиция — настоящая запись во временный дом (место проверяется), потом сверка и уборка")
     ap.add_argument("--write-on", type=int, choices=range(1, 8), metavar="1-7",
                     help="verify: полная репетиция (как --write) только в этот день недели (1 — пн … 7 — вс), в остальные дни — проба без записи; так ставит ночной таймер")
-    ap.add_argument("--dest", help="decrypt: куда положить открытый архив")
+    ap.add_argument("--dest", help="decrypt: куда положить открытый архив; pd-key: отдельное место для копии ключа хранилища личных данных")
     args = ap.parse_args()
 
     out = os.path.expanduser(args.out)
@@ -1133,6 +1232,8 @@ def main():
             print("restore: нужен --file (и --key для .cms)", file=sys.stderr)
             return 2
         return cmd_restore(os.path.expanduser(args.file), args.key, args.dry_run)
+    if args.command == "pd-key":
+        return cmd_pd_key(out, args.dest)
     if args.command == "verify":
         return cmd_verify(out, args.file, args.key, args.write or write_today(args.write_on))
     return cmd_list(out)
