@@ -295,6 +295,13 @@ def tick(home, slug, owner="", state_dir=None, now=None, beat_dir=None):
         js.pop("expired_told", None)                          # срок снова в будущем (продлили): когда выйдет ещё раз — спросим ещё раз, а не промолчим
         created = dt.datetime.fromisoformat(j["created"]).astimezone(tz) if j.get("created") else now
         last = dt.datetime.fromisoformat(js["last"]).astimezone(tz) if js.get("last") else created
+        if js.get("waiting"):                                 # отметка «ждёт конца тихих часов» старше последнего срабатывания или создания (задачу пересоздали, продлили) —
+            try:                                              # она отжила: с ней slot <= last навсегда, и задача молча не приходила (Кипр, diag-otvet, 17.11–19.12)
+                stale = dt.datetime.fromisoformat(js["waiting"]).astimezone(tz) <= last
+            except ValueError:
+                stale = True
+            if stale:
+                js.pop("waiting", None)
         if j.get("at"):                                       # v4: разовое дело на дату — один раз, потом только сторож итога
             try:
                 at = dt.datetime.fromisoformat(j["at"]).astimezone(tz)
@@ -370,6 +377,23 @@ def tick(home, slug, owner="", state_dir=None, now=None, beat_dir=None):
         if len(hist) >= 2 and not any(d >= dt.datetime.fromisoformat(hist[-2]).astimezone(tz) for d in ds) and js.get("watched") != hist[-2]:
             js["watched"] = hist[-2]
             watch(state_dir, now, slug, jid, "fired twice without done")
+    for j in jobs:                                           # сторож простоя: включена, срок не вышел, а два своих срока подряд прошли без срабатывания — раз в сутки в watch
+        try:
+            jid = str(j.get("id") or ""); js = st["jobs"].get(jid)
+            if js is None or not j.get("enabled", True) or j.get("at") or js.get("waiting") or js.get("stuck") == now.date().isoformat():
+                continue
+            if j.get("expires") and now.date() > dt.date.fromisoformat(j["expires"]):
+                continue
+            spec = C.parse(str(j.get("cron") or ""))
+            s1 = spec.last_at_or_before(now); s2 = s1 and spec.last_at_or_before(s1 - dt.timedelta(minutes=1)); s3 = s2 and spec.last_at_or_before(s2 - dt.timedelta(minutes=1))
+            if not s3 or now - s1 <= dt.timedelta(minutes=5):
+                continue
+            last = dt.datetime.fromisoformat(js["last"] if js.get("last") else j["created"]).astimezone(tz)
+            if last < s3:
+                js["stuck"] = now.date().isoformat()
+                watch(state_dir, now, slug, jid, "enabled but silent: last fire %s, slots %s and %s passed" % (last.isoformat()[:16], s2.isoformat()[:16], s1.isoformat()[:16]))
+        except Exception:
+            continue
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     if out:
         with open(os.path.join(state_dir, "fired.jsonl"), "a", encoding="utf-8") as f:

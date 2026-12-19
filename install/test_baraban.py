@@ -218,4 +218,47 @@ check("приёмка: 1000 задач (%d КБ) читаются, срабат�
 json.dump({"jobs": [dict(good, id="nd%d" % i, cron="0 11 * * *") for i in range(5)]}, open(J5, "w")); os.remove(EV5)
 r = B.tick(H5, "h5", "", ST5, at(21, 11, 1)); d5 = json.load(open(os.path.join(ST5, "h5.json")))["day"]
 check("приёмка: событие не доставлено — бюджет не тратится", r["fired"] == [] and d5.get("mila", 0) == 0, d5)
+# ── отметка «ждёт» старше последнего срабатывания или создания: отжила — снимается, задача приходит (Кипр, diag-otvet, 17.11–19.12) ──
+H6 = os.path.join(T, "h6"); W6 = os.path.join(H6, "work"); EV6 = os.path.join(H6, ".claude/channels/telegram/inbound/events.jsonl")
+os.makedirs(os.path.dirname(EV6)); os.makedirs(os.path.join(W6, "schedule")); open(EV6, "w").close()
+json.dump({"allowFrom": [OWN]}, open(os.path.join(H6, ".claude/channels/telegram/access.json"), "w"))
+open(os.path.join(W6, "USER.md"), "w").write("Часовой пояс — Asia/Tashkent\nТихие часы — 22:00–08:00\n")
+ST6 = os.path.join(T, "state6"); J6 = os.path.join(W6, "schedule", "jobs.json"); SF6 = os.path.join(ST6, "h6.json")
+job6 = lambda jid, created, **kw: dict({"id": jid, "cron": "0 10 * * *", "text": "x", "by": "mila", "created": created.isoformat(), "expires": None, "enabled": True}, **kw)
+def sost6(**jobs):
+    os.makedirs(ST6, exist_ok=True); json.dump({"jobs": jobs}, open(SF6, "w"))
+w6 = lambda: [json.loads(l) for l in open(os.path.join(ST6, "watch.jsonl"))] if os.path.exists(os.path.join(ST6, "watch.jsonl")) else []
+json.dump({"jobs": [job6("peresozdana", at(31, 9, 0)), job6("prodlena", at(20, 9, 0)), job6("zhdet", at(20, 9, 0), cron="30 23 * * *")]}, open(J6, "w"))
+sost6(peresozdana={"waiting": at(30, 23, 30).isoformat()},                                   # отметка «ждёт» — за день ДО создания задачи заново
+      prodlena={"waiting": at(25, 23, 30).isoformat(), "last": at(30, 10, 0).isoformat()},   # отметка старше последнего срабатывания
+      zhdet={"waiting": at(31, 23, 30).isoformat(), "last": at(30, 23, 30).isoformat()})     # живая отметка: срок выпал на тихие часы этой ночью
+r = B.tick(H6, "h6", "", ST6, at(32, 10, 1)); st6 = json.load(open(SF6))["jobs"]
+check("отжившая отметка «ждёт» (раньше создания; раньше последнего срабатывания): задача больше не молчит — обе пришли в свой срок, отметки сняты", "peresozdana" in r["fired"] and "prodlena" in r["fired"]
+      and "waiting" not in st6["peresozdana"] and "waiting" not in st6["prodlena"] and st6["peresozdana"]["last"] == at(32, 10, 0).isoformat(), (r, st6))
+check("живая отметка «ждёт» (новее последнего срабатывания) цела: задача, чей срок выпал на тихие часы, приходит утром один раз — как раньше", r["fired"].count("zhdet") == 1 and "waiting" not in st6["zhdet"] and st6["zhdet"]["last"] == at(31, 23, 30).isoformat(), (r, st6["zhdet"]))
+check("повторный проход — тишина: отжившая отметка не вернулась, задачи не пришли второй раз", B.tick(H6, "h6", "", ST6, at(32, 10, 2))["fired"] == [])
+sost6(bitaya={"waiting": "не дата"}); json.dump({"jobs": [job6("bitaya", at(31, 9, 0))]}, open(J6, "w"))
+r = B.tick(H6, "h6", "", ST6, at(32, 10, 1))
+check("отметка «ждёт» с мусором вместо даты — тоже снимается, задача приходит (раньше проход на ней спотыкался)", r["fired"] == ["bitaya"] and "waiting" not in json.load(open(SF6))["jobs"]["bitaya"], r)
+# ── сторож простоя: включена, срок не вышел, а два своих срока подряд прошли без срабатывания ──
+if os.path.exists(os.path.join(ST6, "watch.jsonl")): os.remove(os.path.join(ST6, "watch.jsonl"))
+json.dump({"jobs": [job6("molchit", at(20, 9, 0)), job6("zhiva", at(20, 9, 0)), job6("vyklyuchena", at(20, 9, 0), enabled=False), job6("srok-vyshel", at(20, 9, 0), expires=at(25).date().isoformat()),
+                    job6("novaya", at(39, 9, 0)), job6("zhdet-utra", at(20, 9, 0), cron="30 23 * * *")]}, open(J6, "w"))
+sost6(molchit={"last": at(30, 10, 0).isoformat()}, zhiva={"last": at(39, 10, 0).isoformat()}, vyklyuchena={"last": at(30, 10, 0).isoformat()}, **{"srok-vyshel": {"last": at(24, 10, 0).isoformat(), "expired_told": True},
+      "zhdet-utra": {"last": at(30, 23, 30).isoformat(), "waiting": at(39, 23, 30).isoformat()}})
+os.remove(EV6)                                              # события не доставляются: задача «molchit» должна прийти, но не может — именно тут она молча стоит
+r = B.tick(H6, "h6", "", ST6, at(40, 10, 30)); stroki = [x for x in w6() if "enabled but silent" in x.get("why", "")]
+check("сторож простоя: задача включена, последний раз пришла 10 дней назад, два её срока прошли, а она не доставляется — одна строка в watch.jsonl с её именем, временем последнего срабатывания и двумя пропущенными сроками",
+      r["fired"] == [] and [x["job"] for x in stroki] == ["molchit"] and at(30, 10, 0).isoformat()[:16] in stroki[0]["why"] and at(39, 10, 0).isoformat()[:16] in stroki[0]["why"] and at(40, 10, 0).isoformat()[:16] in stroki[0]["why"], (r, w6()))
+check("сторож молчит о живой (пришла вчера), выключенной, с вышедшим сроком, только что созданной и ждущей конца тихих часов", not any(x["job"] in ("zhiva", "vyklyuchena", "srok-vyshel", "novaya", "zhdet-utra") for x in stroki), stroki)
+B.tick(H6, "h6", "", ST6, at(40, 11, 30)); B.tick(H6, "h6", "", ST6, at(40, 15, 0))
+pro = lambda jid: len([x for x in w6() if "enabled but silent" in x.get("why", "") and x["job"] == jid])
+check("сторож говорит раз в сутки: ещё два прохода в тот же день — строка о задаче одна; на следующий день — вторая; а «novaya», пропустившая к тому дню два своих срока, получает свою первую",
+      pro("molchit") == 1 and (B.tick(H6, "h6", "", ST6, at(41, 10, 30)), pro("molchit"))[1] == 2 and pro("novaya") == 1, w6())
+open(EV6, "w").close(); r = B.tick(H6, "h6", "", ST6, at(41, 10, 31)); bylo6 = pro("molchit")
+B.tick(H6, "h6", "", ST6, at(42, 10, 30))
+check("доставка вернулась: «molchit» пришла одним событием, на следующий день сторож о ней молчит", "molchit" in r["fired"] and pro("molchit") == bylo6, (r, w6()[-2:]))
+json.dump({"jobs": [job6("dolgo-vyklyuchena", at(20, 9, 0))]}, open(J6, "w")); sost6(**{"dolgo-vyklyuchena": {"last": at(21, 10, 0).isoformat()}}); bylo6 = len(w6())
+r = B.tick(H6, "h6", "", ST6, at(50, 10, 30))
+check("задачу включили после месяца простоя: она приходит этим же проходом, сторож ложной тревоги не поднимает", r["fired"] == ["dolgo-vyklyuchena"] and len(w6()) == bylo6, (r, w6()[bylo6:]))
 shutil.rmtree(T, ignore_errors=True); print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)
