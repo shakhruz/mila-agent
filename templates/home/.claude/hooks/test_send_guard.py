@@ -102,6 +102,17 @@ json.dump([["-1002", "-1001"]], open(os.path.join(home, ".claude/hooks/same-case
 chk("со списком одного дела (Acme + Agency Work) — уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": T}}, "pass")
 chk("третий клиент — по-прежнему чужое дело: стоп", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Как у Zina дела? @zina_c писала"}}, "deny")
 chk("и в обратную сторону одного дела: из Agency Work в Acme — уходит", {"tool_name": R, "tool_input": {"chat_id": "-1002", "text": "Agency Work подтвердил: билеты будут к вечеру"}}, "pass")
+# города и своё имя клиента — не чужая тайна: чат «Samarkand x Agency» не делает слово «Samarkand» чужим делом
+with open(os.path.join(ev, "events.jsonl"), "a") as f:
+    f.write(json.dumps({"params": {"meta": {"chat_id": "-1004", "chat_title": "Samarkand x Agency", "user": "sam_t"}}}) + "\n")
+    f.write(json.dumps({"params": {"meta": {"chat_id": "-1005", "chat_title": "Lunatour x Agency", "user": "luna_p"}}}) + "\n")
+chk("город из названия другого чата («Samarkand») — уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Завтра едем в Samarkand, встреча в 10."}}, "pass")
+chk("«Lunatour» из названия другого чата — чужое имя: стоп", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Lunatour просит скидку"}}, "deny")
+json.dump(["Lunatour"], open(os.path.join(home, ".claude/hooks/own-brand.json"), "w"))
+chk("«Lunatour» в own-brand.json (своё имя клиента) — уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Lunatour просит скидку"}}, "pass")
+open(os.path.join(home, ".claude/hooks/own-brand.json"), "w").write("{битый")
+chk("own-brand.json битый — имени нет в стоп-списке, стоп как было", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Lunatour просит скидку"}}, "deny")
+os.remove(os.path.join(home, ".claude/hooks/own-brand.json"))
 # без OWNER_ID адресат проверяется по access.json (allowFrom + группы); без access.json — не проверяется
 env.pop("OWNER_ID", None)
 json.dump({"groups": {"-1001": {}}, "allowFrom": ["555"]}, open(os.path.join(home, ".claude/channels/telegram/access.json"), "w"))

@@ -268,7 +268,17 @@ try:
                 _fc_t = str(_fc_m.get("chat_title") or "")
                 if _fc_t:
                     _fc_titles[_fc_c] = _fc_t
-        _fc_stop = {"milagpt", "рабочий", "рабочая", "группа", "group", "команда", "клуб", "business", "development"}
+        _fc_stop = {"milagpt", "рабочий", "рабочая", "группа", "group", "команда", "клуб", "business", "development",
+                    # cities are not a secret: a chat titled «Samarkand …» must not make the word «Samarkand» someone else's matter
+                    "samarkand", "самарканд", "samarqand", "tashkent", "ташкент", "toshkent", "bukhara", "бухара", "buxoro",
+                    "khiva", "хива", "xiva", "dubai", "дубай", "cyprus", "кипр", "mauritius", "маврикий"}
+        # the client's own name, common to all of their chats, is not a secret either: ~/.claude/hooks/own-brand.json — a list of words
+        try:
+            _fc_ob = json.load(open(os.path.expanduser("~/.claude/hooks/own-brand.json"), encoding="utf-8"))
+            if isinstance(_fc_ob, list):
+                _fc_stop |= {str(w).strip().lower() for w in _fc_ob if str(w).strip()}
+        except (OSError, ValueError):
+            pass
         _fc_low = text.lower()
         for _fc_tag in set(re.findall(r"@([A-Za-z][A-Za-z0-9_]{3,31})", text)):
             _fc_k = _fc_tag.lower()
