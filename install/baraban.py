@@ -377,7 +377,7 @@ def tick(home, slug, owner="", state_dir=None, now=None, beat_dir=None):
         if len(hist) >= 2 and not any(d >= dt.datetime.fromisoformat(hist[-2]).astimezone(tz) for d in ds) and js.get("watched") != hist[-2]:
             js["watched"] = hist[-2]
             watch(state_dir, now, slug, jid, "fired twice without done")
-    for j in jobs:                                           # сторож простоя: включена, срок не вышел, а два своих срока подряд прошли без срабатывания — раз в сутки в watch
+    for j in jobs:                                           # сторож простоя: включена, срок не вышел, а три своих срока подряд прошли без срабатывания — раз в сутки в watch
         try:
             jid = str(j.get("id") or ""); js = st["jobs"].get(jid)
             if js is None or not j.get("enabled", True) or j.get("at") or js.get("waiting") or js.get("stuck") == now.date().isoformat():

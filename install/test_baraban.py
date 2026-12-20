@@ -240,7 +240,7 @@ check("повторный проход — тишина: отжившая отм
 sost6(bitaya={"waiting": "не дата"}); json.dump({"jobs": [job6("bitaya", at(31, 9, 0))]}, open(J6, "w"))
 r = B.tick(H6, "h6", "", ST6, at(32, 10, 1))
 check("отметка «ждёт» с мусором вместо даты — тоже снимается, задача приходит (раньше проход на ней спотыкался)", r["fired"] == ["bitaya"] and "waiting" not in json.load(open(SF6))["jobs"]["bitaya"], r)
-# ── сторож простоя: включена, срок не вышел, а два своих срока подряд прошли без срабатывания ──
+# ── сторож простоя: включена, срок не вышел, а три своих срока подряд прошли без срабатывания ──
 if os.path.exists(os.path.join(ST6, "watch.jsonl")): os.remove(os.path.join(ST6, "watch.jsonl"))
 json.dump({"jobs": [job6("molchit", at(20, 9, 0)), job6("zhiva", at(20, 9, 0)), job6("vyklyuchena", at(20, 9, 0), enabled=False), job6("srok-vyshel", at(20, 9, 0), expires=at(25).date().isoformat()),
                     job6("novaya", at(39, 9, 0)), job6("zhdet-utra", at(20, 9, 0), cron="30 23 * * *")]}, open(J6, "w"))
