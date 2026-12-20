@@ -84,7 +84,9 @@ elif chat_id and chat_id != owner and chat_id not in _allowed:
 # the agent's own wiring, and a text file with a key inside is not sent.
 _HOME = os.path.realpath(os.path.expanduser("~"))
 _TMP = [os.path.realpath(x) for x in {"/tmp", os.environ.get("TMPDIR") or "/tmp"}]
-_SECRET_PATH = re.compile(r"(^|/)(\.env[^/]*|secrets?|\.ssh|\.gnupg|\.aws|\.config)(/|$)|\.credentials\.json$|(^|/)pd\.key$|\.(pem|key|p12|pfx)$|(^|/)(access|settings|permissions)\.json$", re.I)
+_SECRET_PATH = re.compile(r"(^|/)(\.env[^/]*|secrets?|\.ssh|\.gnupg|\.aws|\.config|\.mila-auth)(/|$)|\.credentials\.json$|(^|/)pd\.key$|\.(pem|key|p12|pfx)$|(^|/)(access|settings|permissions)\.json$|\.session(-journal)?$", re.I)
+# The Navigator's sign-in code (work/shturman/login) opens the owner's own Telegram account: it goes only to the owner's chat.
+_NAV_LOGIN = os.path.join(_HOME, "work", "shturman", "login")
 _files = args.get("files") or []
 if not isinstance(_files, list):
     _files = [_files]
@@ -96,6 +98,8 @@ for _f in _files[:20]:
         why.append("файл %s — вне дома: отправляю только свои файлы" % os.path.basename(_rp)); continue
     if _SECRET_PATH.search(_rp) or _claude:
         why.append("файл %s — ключи и обвязка агента наружу не уходят" % os.path.basename(_rp)); continue
+    if (_rp == _NAV_LOGIN or _rp.startswith(_NAV_LOGIN + os.sep)) and not (owner and chat_id == owner):
+        why.append("файл %s — код входа Штурмана: только в личку хозяина" % os.path.basename(_rp)); continue
     try:
         if os.path.isfile(_rp) and os.path.getsize(_rp) <= 2 * 1024 * 1024:
             _head = open(_rp, "rb").read(2 * 1024 * 1024)
