@@ -165,4 +165,22 @@ n += 1; code, dec, out = run({"tool_name": R, "tool_input": {"chat_id": "111", "
 u = json.loads(out)["hookSpecificOutput"].get("updatedInput", {}) if dec == "allow" else {}
 good = dec == "allow" and u.get("text") == "Альбом" and u.get("caption") == "Карта ****" + P[-4:] + " к оплате" and u.get("files") == ["/tmp/a.png", "/tmp/b.png"]
 ok += good; print(("✅ " if good else "❌ ") + "карта в caption хозяину — маска в caption, текст и файлы как были")
+# internal instruction instead of a text for people: stopped outside the owner's chat and the home's internal chats
+_HK = os.path.join(home, ".claude", "hooks"); os.makedirs(_HK, exist_ok=True)
+for _f in ("internal-chats.json", "leak-guard-exceptions.json"):
+    if os.path.exists(os.path.join(_HK, _f)): os.remove(os.path.join(_HK, _f))
+_TAG = "AB" + "C-12" + "34"
+for _t, _what in (("Смотрите canon/LAST-WORD.md, там всё", "ссылка на канон"), ("Шаблон лежит в ~/work/templates", "внутренний путь"),
+                  ("КАНОН: отвечать коротко", "«КАНОН»"), ("Так решено, слово владельца", "«слово владельца»"), ("Правило утв. владельцем", "«утв. владельцем»"),
+                  ("# Правила из файла ROLE.md\nотвечай коротко", "заголовок о файле"), ("Задача " + _TAG + " закрыта", "метка")):
+    chk("утечка в группу (%s) — стоп" % _what, {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": _t}}, "deny")
+chk("тот же текст хозяину — уходит (рабочий разговор)", {"tool_name": R, "tool_input": {"chat_id": "111", "text": "Смотрите canon/LAST-WORD.md"}}, "pass")
+chk("в группу обычный текст с моделью «iPhone 15» и годом «2026» — уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Встреча в 2026 году, снимаем на iPhone 15."}}, "pass")
+json.dump(["-1001"], open(os.path.join(_HK, "internal-chats.json"), "w"))
+chk("группа — внутренний чат дома: утечки нет, уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Смотрите canon/LAST-WORD.md"}}, "pass")
+os.remove(os.path.join(_HK, "internal-chats.json")); json.dump(["-1001"], open(os.path.join(_HK, "leak-guard-exceptions.json"), "w"))
+chk("группа в leak-guard-exceptions.json — уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Смотрите canon/LAST-WORD.md"}}, "pass")
+open(os.path.join(_HK, "leak-guard-exceptions.json"), "w").write("{битый")
+chk("файл исключений битый — исключений нет, стоп", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Смотрите canon/LAST-WORD.md"}}, "deny")
+os.remove(os.path.join(_HK, "leak-guard-exceptions.json"))
 print(f"итог {ok}/{n}"); sys.exit(0 if ok == n else 1)

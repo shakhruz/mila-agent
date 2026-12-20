@@ -159,6 +159,31 @@ for rx, name in KITCHEN:
     if re.search(rx, text, re.I):
         why.append("кухня наружу (%s) — скажи результат словами человека" % name)
 
+# An internal instruction does not go out instead of a text for people: a link to a canon file, an internal path, the canon's
+# own markers, a heading that names a file or the canon, an internal id tag (capital letters, a dash, four digits). The owner's chat and the home's
+# internal chats (~/.claude/hooks/internal-chats.json) are working talk — there it is not a leak. A home may add chats in
+# ~/.claude/hooks/leak-guard-exceptions.json (a list of chat ids); a missing or broken file adds nothing.
+LEAK = [
+    (r"canon/[\w\-]+\.md\b", "ссылка на файл канона (canon/…)"),
+    (r"~/work/|\bwork/canon/", "внутренний путь"),
+    (r"\bКАНОН\b", "маркер «КАНОН»"),
+    (r"[Сс]лово\s+владельца", "маркер «слово владельца»"),
+    (r"утв\.?\s*владельцем", "маркер «утв. владельцем»"),
+    (r"(?m)^#\s+.*(?:\.md\b|[Кк]анон)", "заголовок «# …», упоминающий файл или канон"),
+    (r"\b[A-Z]+-\d{4}\b", "внутренняя метка (буквы, дефис, четыре цифры)"),
+]
+def _ids_from(name):
+    try:
+        v = json.load(open(os.path.expanduser("~/.claude/hooks/" + name), encoding="utf-8"))
+        return {str(x) for x in v} if isinstance(v, list) else set()
+    except (OSError, ValueError):
+        return set()
+if chat_id and chat_id != owner and chat_id not in (_ids_from("internal-chats.json") | _ids_from("leak-guard-exceptions.json")):
+    for rx, name in LEAK:
+        if re.search(rx, text):
+            why.append("это внутренняя инструкция (%s) — людям отправь текст, а не правило" % name)
+            break
+
 # apologies and excuses do not go out — neither to a client nor to the owner (constitution, law 7: fact · conclusion · step,
 # not «sorry»). Exception: the development chat, and a report on a problem from the problem journal (skill problemy): the text
 # names a number P-0001 that IS in work/problemy.jsonl and is open, or was closed today — and only in the owner's chat. A number alone opens nothing — any text
