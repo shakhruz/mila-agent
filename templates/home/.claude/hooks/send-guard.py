@@ -266,11 +266,10 @@ try:
 except Exception:
     pass  # this optional lock must not break sending (its inputs are optional files)
 
-# ── «Следующий ход»: every answer of Mila ends with two lines — «Мой ход» and «Ваш ход» ──────────────────────────────────────
+# ── Ходы («Мой ход / Ваш ход» lines are required in no chat — moves go as separate messages with details). What stays: a promise with a time stands only on a Scheduler job; «стоит в Планировщике», once written, must be true; buttons are steps ──────────────────────────────────────
 # The form of an answer is not security: if this check itself breaks, the message GOES OUT, and the failure is written down
 # (a line in work/state/next-move-fail.jsonl and, if the skill is there, a problem in the problem journal).
 NM_MARK = (("Мой ход:", "Ваш ход:"), ("My move:", "Your move:"), ("Mening yurishim:", "Sizning yurishingiz:"))
-NM_CONT = re.compile(r"^\(?(продолжение следует|continued|davomi bor)\)?\.?$", re.I)
 NM_FORMS = ((1, r"делаю сейчас|doing now|hozir qilyapman"), (2, r"стоит в Планировщике|in the Scheduler|Rejalashtiruvchida"),
             (3, r"ничего не запущено|nothing is running|hech narsa ishga tushmagan"))
 # a promise with a time, in the first person and in the future: «пришлю завтра», «напомню в 18:00», «вернусь через час»
@@ -288,7 +287,6 @@ def nm_promise(text):
 
 
 NM_EMPTY_BTN = re.compile(r"(?i)^\W*(?:принято|понятно|понял[аи]?|ок|ok|хорошо|спасибо|подробнее|ясно|got it|thanks|more|details)\W*$")
-NM_IDLE = re.compile(r"(?i)ничего не нужно|иду дальше|продолжаю(?![а-яё])|nothing (?:is )?needed|moving on")
 NM_DAYS = ("понедельник", "вторник", "сред", "четверг", "пятниц", "суббот", "воскресен")
 
 
@@ -350,57 +348,6 @@ def nm_planner(mine, work):
             if day is not None and day != nxt.weekday(): out.append("день недели в «Моём ходе» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
             if "завтра" in low and (nxt.date() - now.date()).days != 1: out.append("«завтра» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
             if "сегодня" in low and nxt.date() != now.date(): out.append("«сегодня» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
-    return out
-
-
-# The refusal is read by the Mila who wrote the answer. In an English chat she thinks in English: a Russian hint made her send
-# and then fix. The reasons of the two lines come in the answer's language — by the labels she used, else by its letters.
-NM_EN = {
-    "two": "the answer ends with two lines — «My move: …» and «Your move: …» (what I am doing and what I advise you); a part of a long answer ends with «(continued)»",
-    "len": "«My move» and «Your move» — one line each, up to 200 characters",
-    "form": "«My move» is one of three forms: «doing now — …», «in the Scheduler — «job name», comes at …» or «nothing is running — …»",
-    "promise": "the answer promises a time, but «My move» names no Scheduler job — set the job and name it, or drop the promise",
-    "idle": "«nothing needed, moving on» with an empty move tells the owner nothing — «Your move» needs a recommended next step",
-    "count": "under «Your move» — 2–3 step buttons (now %d); the first is the recommended one",
-    "green": "the first button is the recommended step, green (style: success)",
-    "empty": "a button is a step I will take at once; empty «Got it», «Details», «Ok» are not buttons",
-}
-
-
-def nm_english(lines, mark):
-    """is the answer English? By the labels when they are there; else — Latin letters and not a single Cyrillic one."""
-    if mark: return mark == NM_MARK[1]
-    text = "\n".join(lines)
-    return bool(re.search(r"[A-Za-z]{3}", text)) and not re.search(r"[А-Яа-яЁё]", text) and not re.search(r"(?i)\b(?:mening|sizning|yurish)", text)
-
-
-def next_move(body, a, work):
-    """reasons why this answer does not end with a proper «Мой ход / Ваш ход» — an empty list when it does."""
-    lines = [re.sub(r"\\(.)", r"\1", l).strip(" \t*_•·") for l in body.split("\n")]
-    lines = [l for l in lines if l]
-    if not lines: return []
-    if NM_CONT.match(lines[-1]): return None        # a part of a long answer: the two lines come in the last part — the caller keeps count
-    mark = next((mk for mk in NM_MARK if len(lines) >= 2 and lines[-2].startswith(mk[0]) and lines[-1].startswith(mk[1])), None)
-    en = nm_english(lines, mark)
-    if not mark:
-        return [NM_EN["two"]] if en else ["ответ кончается двумя строками — «Мой ход: …» и «Ваш ход: …» (что делаю я и что советую вам); если это часть длинного ответа — последней строкой «(продолжение следует)»"]
-    mine, yours, head = lines[-2][len(mark[0]):].strip(), lines[-1][len(mark[1]):].strip(), "\n".join(lines[:-2])
-    out = []
-    if len(mine) > 200 or len(yours) > 200: out.append(NM_EN["len"] if en else "«Мой ход» и «Ваш ход» — по одной строке до 200 знаков")
-    form = next((k for k, rx in NM_FORMS if re.match(r"(?i)\W*(?:%s)" % rx, mine)), None)
-    if form is None:
-        out.append(NM_EN["form"] if en else "«Мой ход» — одна из трёх форм: «делаю сейчас — …», «стоит в Планировщике — «имя задачи», придёт …» или «ничего не запущено — …»")
-    if form == 2: out += nm_planner(mine, work)
-    if form != 2 and nm_promise(head + "\n" + mine):
-        out.append(NM_EN["promise"] if en else "в ответе обещание со временем, а в «Моём ходе» нет задачи Планировщика — поставьте задачу и назовите её, или уберите обещание")
-    if NM_IDLE.search(yours) or (form == 3 and NM_IDLE.search(mine)):
-        out.append(NM_EN["idle"] if en else "«ничего не нужно, иду дальше» при пустом ходе хозяину непонятно — в «Вашем ходе» нужна рекомендация следующего шага")
-    choices = [b for row in (a.get("buttons") or []) if isinstance(row, list) for b in row if isinstance(b, dict) and b.get("choice")]
-    if a.get("multi") is not True:
-        if not 2 <= len(choices) <= 3: out.append((NM_EN["count"] if en else "под «Вашим ходом» — 2–3 кнопки-шага (сейчас %d); первая — рекомендуемая") % len(choices))
-        elif choices[0].get("style") != "success": out.append(NM_EN["green"] if en else "первая кнопка — рекомендуемый шаг, зелёная (style: success)")
-    if any(NM_EMPTY_BTN.match(str(b.get("label") or "")) for b in choices):
-        out.append(NM_EN["empty"] if en else "кнопка — шаг, который я сделаю сразу; пустые «Принято», «Подробнее», «Ок» — не кнопки")
     return out
 
 
@@ -476,68 +423,14 @@ def _nm_alive(work, now):
     return "последний проход службы — %s, %d мин назад" % (at.astimezone(now.tzinfo).strftime("%d.%m %H:%M"), (now - at).total_seconds() // 60)
 
 
-NM_WAIT = 600   # a part that says «(продолжение следует)» must be followed by the rest within ten minutes
-
-
-def _nm_parts(work, chat, is_part):
-    """«(продолжение следует)» is a promise of the next part, not a way round the rule: the chat is marked as waiting; the next
-    answer there must carry both lines (the rule itself sees to it); a second «continuation» in a row, or a continuation whose
-    next part did not come in ten minutes, is written down as a problem."""
-    f = os.path.join(work, "state", "next-move-wait.json"); now = _nm_now()
-    try: w = json.load(open(f, encoding="utf-8"))
-    except (OSError, ValueError): w = {}
-    if not isinstance(w, dict): w = {}
-    was = dict(w)
-    for c, t in list(w.items()):
-        if isinstance(t, (int, float)) and now - t > NM_WAIT and c != chat:
-            _nm_note(work, "continuation-stale", c, "после «(продолжение следует)» следующая часть ответа не пришла за 10 минут"); del w[c]
-    if is_part:
-        if chat in w:
-            _nm_note(work, "continuation-twice", chat, "два «(продолжение следует)» подряд без «Моего хода» и «Вашего хода»" if now - w[chat] <= NM_WAIT
-                     else "после «(продолжение следует)» следующая часть ответа не пришла за 10 минут")
-        w[chat] = now
-    else:
-        w.pop(chat, None)
-    if w != was:      # nothing waited and nothing waits — no file is touched
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        with open(f, "w", encoding="utf-8") as fh: json.dump(w, fh)
-
-
-# Вопрос Штурмана «открыть чат?» уходит хозяину ровно своим шаблоном: его «да» засчитывается только ответом на сообщение с
-# этим точным текстом (skills/shturman: open_question / allow). Две строки «Мой ход / Ваш ход» в конце сломали бы сверку.
-# Исключение узкое: только личка хозяина, без кнопок и файлов, текст целиком — шаблон, имя чата без переводов строк.
-SHTURMAN_OPEN = re.compile(r"Открыть Штурману (?:личный чат|закрытая группа|чат) «[^«»\n]{1,256}»\? Ответьте «да» на это сообщение\. ⟦open:-?[0-9]{1,20}⟧")
-
-
-def _shturman_question(c, body, a):
-    return bool(owner) and c == owner and not a.get("buttons") and not a.get("files") \
-        and bool(SHTURMAN_OPEN.fullmatch((body or "").strip())) and (body or "") == (body or "").strip()
-
-
-def _nm_ours(c):
-    """«Мой ход / Ваш ход» is the working language with the owner (owner's word 15.11.2026: with clients and guests the two labels
-    sound mechanical; 22.11.2026: required only in the owner's private chat). A work group keeps the rule only when the home names
-    it: MILA_DEV_CHAT (one chat) or MILA_HOD_CHATS (ids through a comma). Every other chat — a client, a guest, an internal group
-    not named there — gets a natural ending: what I do and a question or advice, buttons stay."""
-    if not c: return False
-    if owner and c == owner: return True
-    if not owner and len(_allow_from) == 1 and c in _allow_from: return True   # OWNER_ID is not set: the only person allowed to write is the owner
-    return c in {x.strip() for x in (os.environ.get("MILA_DEV_CHAT", "") + "," + os.environ.get("MILA_HOD_CHATS", "")).split(",") if x.strip()}
 
 
 if tool.endswith("__reply"):
     _nm_work = os.path.expanduser(os.environ.get("MILA_WORK") or "~/work")
     try:
-        if _shturman_question(chat_id, _body, args):
-            pass                    # точный шаблон вопроса Штурмана хозяину — без двух строк (остальные проверки выше уже прошли)
-        elif _nm_ours(chat_id):
-            _nm_res = next_move(_body, args, _nm_work)
-            _nm_parts(_nm_work, chat_id, _nm_res is None)
-            why += _nm_res or []
-        else:
-            why += next_move_people(_body, args, _nm_work)
+        why += next_move_people(_body, args, _nm_work)      # one rule for every chat, the owner included
     except Exception as _nm_e:      # fail open: the answer goes, the failure is written down
-        _nm_note(_nm_work, type(_nm_e).__name__, chat_id, "проверка «Следующего хода» в стороже отправки сломалась: %s" % type(_nm_e).__name__)
+        _nm_note(_nm_work, type(_nm_e).__name__, chat_id, "проверка обещаний и кнопок в стороже отправки сломалась: %s" % type(_nm_e).__name__)
 
 if not why:
     if _card_hits:   # private chat / owner: sent, with the card masked

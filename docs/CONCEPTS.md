@@ -10,7 +10,7 @@
 | 🤝 **Consent** (RU: Согласование) | the owner opens a lock with a button — for this text, this time | the consent journal |
 | 🔀 **Choice** (RU: Выбор) | options A/B/C, each with its outcome, and Mila's recommendation | `skills/cards`, `skills/iniciativa` |
 | 🧭 **Fork** (RU: Развилка) | on her own reversible work Mila goes ahead and logs the point where the owner may turn | `skills/razvilki` |
-| ♟ **The next move** (RU: Следующий ход) | every answer to the owner ends with «My move» and «Your move» | `skills/sleduyushchij-hod`, checked by the send guard |
+| ♟ **The next move** (RU: Следующий ход) | a person knows from the message itself whose move it is; a promise with a time only on a Scheduler job | `skills/sleduyushchij-hod`, checked by the send guard |
 
 ## Lock
 A word in the owner's name, money, anything that cannot be undone. A lock is a mechanism, not a promise «I will ask»: such actions are run by a separate process, the consent proxy, under another OS user. The session has no service keys — it can only ask.
@@ -41,15 +41,15 @@ If the matter is Mila's own reversible work — how to assemble a report, which 
 **There are no forks under a lock.** Money, a word in his name, sending, publishing, deleting — only Consent. The fork journal refuses such a point by its mark and by its words, and the refusal stays in the journal.
 
 ## The next move
-Every answer Mila's session sends to a person — the owner, the team, a client in a connected chat — ends with two lines, so he never has to guess whether to wait (the guest lane, where strangers in the bot's DM are answered, is outside this rule):
+A person knows from the message itself whose move it is: what I am doing, what comes by itself and when, what I advise. That is a separate message with details, not two closing lines «My move / Your move».
 
 ```
-Мой ход: делаю сейчас — свожу три листа в один.
-Ваш ход: советую посмотреть черновик письма.
-[✅ Показать черновик] [Позже] [Не нужно]
+Свожу три листа в один — вернусь с файлом, как будет готово.
+Пока советую посмотреть черновик письма: в нём два места, где нужно ваше слово.
+[✅ Показать черновик] [Позже]
 ```
 
-«My move» is one of three honest forms: doing it now; it stands in the [Scheduler](SCHEDULER.md) under a named job and comes at a named time — said only while the Scheduler is passing on this machine; nothing is running. «Your move» is Mila's recommended step with two or three buttons, the recommended one first. The send guard checks the form before the message leaves; a promise with a time — «I will send it tomorrow», «I'll remind you at 18:00» — with no job in the Scheduler does not pass.
+What the send guard keeps in any chat: a promise with a time only on a [Scheduler](SCHEDULER.md) job at that time, and only while the Scheduler is passing on this machine; «it stands in the Scheduler — «name», comes …» is checked against the schedule; buttons, when there are any, are 2–3 steps, the first one green, no empty «Got it». Skill — `skills/sleduyushchij-hod`.
 
 ## Skill, talent, connector
 Three more words — no longer about who decides, but about what Mila can do.

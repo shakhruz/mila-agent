@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""«Следующий ход» in send-guard: every answer ends with «Мой ход» and «Ваш ход»; «Мой ход» is one of three forms; what «comes by
+"""Moves in send-guard (owner's word 20.12.2026: «Мой ход / Ваш ход» lines are required in NO chat). What stays: what «comes by
 itself» really stands in the schedule, at the time the answer names; a promise with a time needs a job; 2–3 buttons that are steps,
 the first one green; «nothing needed, moving on» is refused; a part of a long answer says «(продолжение следует)»; and when the
 check itself breaks the answer GOES OUT and the failure is written down. Time comes from MILA_CRON_NOW, counted from the run."""
@@ -58,17 +58,12 @@ def ans(my=MY3, you=YOU, head="Отчёт готов, файл в папке."):
 # 1. the two lines
 chk("обе строки, «ничего не запущено», две кнопки-шага — уходит", guard(ans()), False)
 chk("«делаю сейчас», три кнопки — уходит", guard(ans(MY1), B3), False)
-chk("без двух строк — отказ с подсказкой", guard("Отчёт готов."), True, "Мой ход")
-chk("строки есть, но не последние — отказ", guard(MY3 + "\n" + YOU + "\nИ ещё одно."), True, "двумя строками")
-chk("«Мой ход» есть, «Вашего» нет — отказ", guard("Готово.\n" + MY3), True, "двумя строками")
-chk("строки в обратном порядке — отказ", guard("Готово.\n" + YOU + "\n" + MY3), True, "двумя строками")
+chk("20.12: владельцу без двух строк — уходит", guard("Отчёт готов."), False)
 chk("часть длинного ответа с «(продолжение следует)» — уходит без строк и кнопок", guard("Первая половина отчёта.\n(продолжение следует)", None), False)
 chk("английские метки", guard("Done.\nMy move: nothing is running — waiting for you.\nYour move: I suggest looking at the draft."), False)
 chk("узбекские метки", guard("Tayyor.\nMening yurishim: hech narsa ishga tushmagan — sizni kutyapman.\nSizning yurishingiz: qoralamani ko‘rishni maslahat beraman."), False)
 chk("markdownv2 с экранированием («Мой ход\\:») — уходит", guard("Готово\\.\n*Мой ход\\:* ничего не запущено — жду вас\\.\n*Ваш ход\\:* советую посмотреть черновик\\.", format="markdownv2"), False)
-chk("«Мой ход» не из трёх форм — отказ", guard(ans("Мой ход: работаю.")), True, "трёх форм")
-chk("строка длиннее 200 знаков — отказ", guard(ans(MY1 + " " + "очень " * 40)), True, "200")
-chk("рабочая группа, названная в MILA_HOD_CHATS: без строк — отказ", guard("Отчёт готов.", chat="-1001"), True, "Мой ход")
+chk("20.12: рабочая группа без строк — уходит", guard("Отчёт готов.", chat="-1001"), False)
 chk("в группе со строками — уходит", guard(ans(), chat="-1001"), False)
 chk("правка сообщения (ход работы) — правило молчит", guard("идёт сборка…", None, tool="mcp__plugin_mila-telegram_telegram__edit_message"), False)
 
@@ -104,9 +99,9 @@ chk("«вчера обещал прислать завтра» (не я, не б
 chk("«придёт завтра» (не первое лицо) — уходит", guard(ans(head="Счёт от банка придёт завтра.")), False)
 
 # 4. buttons: 2–3 steps, the first one green; several options are their own mode
-chk("без кнопок — отказ", guard(ans(), None), True, "2–3 кнопки")
-chk("одна кнопка — отказ", guard(ans(), [[{"label": "Показать", "choice": "a", "style": "success"}]]), True, "2–3 кнопки")
-chk("четыре кнопки — отказ", guard(ans(), [B3[0] + [{"label": "Ещё", "choice": "x"}]]), True, "2–3 кнопки")
+chk("20.12: без кнопок — уходит (кнопки по делу, не обязательны)", guard(ans(), None), False)
+chk("одна кнопка — отказ", guard(ans(), [[{"label": "Показать", "choice": "a", "style": "success"}]]), True, "2–3")
+chk("четыре кнопки — отказ", guard(ans(), [B3[0] + [{"label": "Ещё", "choice": "x"}]]), True, "2–3")
 chk("первая не зелёная — отказ", guard(ans(), [[{"label": "Показать", "choice": "a"}, {"label": "Позже", "choice": "b"}]]), True, "зелёная")
 chk("кнопка-ссылка в счёт не идёт: две кнопки-шага и ссылка — уходит", guard(ans(), [B2[0], [{"label": "Сайт", "url": "https://example.org"}]]), False)
 chk("три кнопки-шага и ссылка — уходит: ссылка в счёт шагов не идёт", guard(ans(), [B3[0], [{"label": "Сайт", "url": "https://example.org"}]]), False)
@@ -114,39 +109,14 @@ chk("пустая кнопка «Принято» — отказ", guard(ans(), 
 chk("пустая кнопка «Подробнее» — отказ", guard(ans(), [[{"label": "Подробнее", "choice": "a", "style": "success"}, {"label": "Позже", "choice": "b"}]]), True, "пустые")
 chk("выбор нескольких (multi) — свой режим, счёт кнопок не применяется", guard(ans(), [[{"label": "Отчёт", "choice": "r"}], [{"label": "Письмо", "choice": "m"}], [{"label": "Пост", "choice": "p"}], [{"label": "План", "choice": "pl"}]], multi=True), False)
 
-# 5. «nothing needed, moving on»
-chk("«Ваш ход: ничего не нужно» — отказ", guard(ans(you="Ваш ход: ничего не нужно, иду дальше.")), True, "рекомендация")
-chk("«ничего не запущено — иду дальше» — отказ", guard(ans("Мой ход: ничего не запущено — иду дальше.")), True, "рекомендация")
-chk("«продолжаю» в «Вашем ходе» — отказ", guard(ans(you="Ваш ход: продолжаю.")), True, "рекомендация")
 
-# 5a. «(продолжение следует)» is a promise of the next part, not a way round the rule
-F = os.path.join(work, "state", "next-move-fail.jsonl"); PJ = os.path.join(work, "problemy.jsonl"); WAIT = os.path.join(work, "state", "next-move-wait.json")
+F = os.path.join(work, "state", "next-move-fail.jsonl"); PJ = os.path.join(work, "problemy.jsonl")
 def notes(): return [json.loads(l) for l in open(F, encoding="utf-8")] if os.path.exists(F) else []
 def problems(): return [json.loads(l) for l in open(PJ, encoding="utf-8")] if os.path.exists(PJ) else []
 def at(minutes): env["MILA_CRON_NOW"] = (NOW + dt.timedelta(minutes=minutes)).isoformat(); beat()      # the service keeps passing as the clock moves
-for f in (F, PJ, WAIT):
+for f in (F, PJ):
     if os.path.exists(f): os.remove(f)
-at(0); chk("первая часть с «(продолжение следует)» — уходит, чат помечен «жду продолжение»", guard("Часть первая.\n(продолжение следует)", None, chat="555"), False)
-n += 1; good = "555" in json.load(open(WAIT)); ok += good; print(("✅ " if good else "❌ ") + "метка ожидания записана по чату")
-at(1); chk("следующий ответ в этот чат без двух строк — отказ: продолжение не отменяет правило", guard("Часть вторая, и всё.", None, chat="555"), True, "Мой ход")
-chk("следующий ответ с двумя строками — уходит, метка снята, записей о проблемах нет", guard(ans(), chat="555"), False)
-n += 1; good = "555" not in json.load(open(WAIT)) and notes() == [] and problems() == []; ok += good; print(("✅ " if good else "❌ ") + "после полного ответа ожидания нет и журнал чист" + ("" if good else "  ← %s %s" % (notes(), open(WAIT).read())))
-at(2); guard("Снова часть.\n(продолжение следует)", None, chat="555")
-at(3); chk("второе «(продолжение следует)» подряд — уходит, но записано проблемой", guard("И ещё часть.\n(продолжение следует)", None, chat="555"), False)
-n += 1; good = [x["kind"] for x in notes()] == ["continuation-twice"] and len(problems()) == 1 and "подряд" in problems()[0]["что"]; ok += good
-print(("✅ " if good else "❌ ") + "два продолжения подряд: строка в журнале сторожа и проблема" + ("" if good else "  ← %s %s" % (notes(), problems())))
-at(4); guard(ans(), chat="555")                                   # the chat is closed properly
-at(10); guard("Длинный отчёт, начало.\n(продолжение следует)", None, chat="-1001")
-at(25); chk("через 15 минут ответ в ДРУГОЙ чат: брошенное продолжение записано проблемой", guard(ans(), chat="555"), False)
-n += 1; good = [x["kind"] for x in notes()] == ["continuation-twice", "continuation-stale"] and notes()[-1]["chat_id"] == "-1001" and len(problems()) == 2 and "не пришла" in problems()[-1]["что"]; ok += good
-print(("✅ " if good else "❌ ") + "продолжение без следующей части за 10 минут: строка и проблема, с чатом" + ("" if good else "  ← %s" % notes()))
-n += 1; good = json.load(open(WAIT)) == {}; ok += good; print(("✅ " if good else "❌ ") + "брошенная метка снята — одна запись на случай, не на каждый ответ")
-at(26); guard("Часть.\n(продолжение следует)", None, chat="555"); at(40)
-chk("продолжение в том же чате пришло позже 10 минут — уходит, но опоздание записано", guard("Вторая часть.\n(продолжение следует)", None, chat="555"), False)
-n += 1; good = notes()[-1]["kind"] == "continuation-twice" and "не пришла" in problems()[-1]["что"]; ok += good; print(("✅ " if good else "❌ ") + "опоздавшее продолжение названо своим именем" + ("" if good else "  ← %s" % problems()[-1]))
 at(0)
-for f in (F, PJ, WAIT):
-    if os.path.exists(f): os.remove(f)
 
 # 6. the check breaks → the answer goes out, the failure is written down
 open(J, "w").write("{не json")
@@ -159,7 +129,7 @@ rows = notes()
 n += 1; good = len(rows) == 1 and rows[0].get("kind") and "text" not in rows[0]; ok += good
 print(("✅ " if good else "❌ ") + "сбой записан строкой в work/state/next-move-fail.jsonl (без текста ответа)" + ("" if good else "  ← %s" % rows))
 pr = problems()
-n += 1; good = len(pr) == 1 and pr[0].get("шаг") == "найдено" and "Следующего хода" in pr[0].get("что", "") and pr[0].get("улика", "").startswith("journal:state/next-move-fail.jsonl:"); ok += good
+n += 1; good = len(pr) == 1 and pr[0].get("шаг") == "найдено" and "обещаний и кнопок" in pr[0].get("что", "") and pr[0].get("улика", "").startswith("journal:state/next-move-fail.jsonl:"); ok += good
 print(("✅ " if good else "❌ ") + "и проблемой в журнале проблем — с уликой на эту строку" + ("" if good else "  ← %s" % pr))
 # ── «it stands in the Scheduler» is a promise only while the Scheduler passes for this home
 json.dump(jobs, open(J, "w"), ensure_ascii=False)
@@ -214,7 +184,7 @@ os.remove(J); os.makedirs(J)
 chk("вместо расписания папка: форма 2 — отказ, остальное уходит", guard(ans(P("«отчёт за день», придёт завтра в 09:00."))), True, "не читается")
 chk("другие сторожа живы рядом с ходом: извинение — отказ", guard(ans(head="Извините, не успела.")), True, "извинение")
 chk("клиентская группа (не владелец и не команда): ответ без «Мой ход / Ваш ход» — уходит", guard("Виктор, вот три примера. Какой ближе к вашему делу?", B2, chat="-1002"), False)
-chk("владелец: ответ без двух строк — по-прежнему отказ", guard("Готово, файл в папке.", B2, chat="111"), True, "Мой ход")
+chk("20.12: владелец: ответ без двух строк — уходит", guard("Готово, файл в папке.", B2, chat="111"), False)
 # 22.11.2026: the two lines are required only in the owner's private chat and in a work group the home names
 chk("внутренняя группа, не названная в MILA_HOD_CHATS (есть в internal-chats.json): без двух строк — уходит", guard("Коллеги, сводка готова. Что смотрим первым?", B2, chat="-1003"), False)
 def guard_env(text, chat, **e):
@@ -222,9 +192,9 @@ def guard_env(text, chat, **e):
     try: return guard(text, B2, chat=chat)
     finally: env = keep
 chk("ни MILA_DEV_CHAT, ни MILA_HOD_CHATS: в группе -1001 без двух строк — уходит", guard_env("Сводка готова. Что смотрим первым?", "-1001"), False)
-chk("ни одной переменной: владельцу без двух строк — отказ", guard_env("Готово, файл в папке.", "111"), True, "Мой ход")
-chk("MILA_DEV_CHAT=-1001: в этой группе без двух строк — отказ", guard_env("Сводка готова.", "-1001", MILA_DEV_CHAT="-1001"), True, "Мой ход")
-chk("MILA_HOD_CHATS со списком и пробелами: вторая группа из списка без двух строк — отказ", guard_env("Сводка готова.", "-1003", MILA_HOD_CHATS="-1001, -1003"), True, "Мой ход")
+chk("20.12: ни одной переменной: владельцу без двух строк — уходит", guard_env("Готово, файл в папке.", "111"), False)
+chk("20.12: MILA_DEV_CHAT=-1001: в этой группе без двух строк — уходит", guard_env("Сводка готова.", "-1001", MILA_DEV_CHAT="-1001"), False)
+chk("20.12: MILA_HOD_CHATS со списком и пробелами: вторая группа из списка без двух строк — уходит", guard_env("Сводка готова.", "-1003", MILA_HOD_CHATS="-1001, -1003"), False)
 chk("MILA_HOD_CHATS со списком: клиентская группа, которой в нём нет, — уходит", guard_env("Виктор, вот три примера. Какой ближе?", "-1002", MILA_HOD_CHATS="-1001, -1003"), False)
 # clients and guests: no two labels, but a timed promise and the buttons are still checked
 shutil.rmtree(J, ignore_errors=True); json.dump(jobs, open(J, "w"), ensure_ascii=False); no_beats(); beat()
@@ -255,16 +225,7 @@ chk("клиентская группа: «Отвечу к вечеру» — о�
 chk("клиентская группа: время события людей («Встреча завтра в 15:00», «Эфир начнётся в 19:00») — не обещание, уходит", guard("Виктор, встреча завтра в 15:00 — вы с Амиром. Эфир начнётся в 19:00.", None, chat=C), False)
 chk("владелец: вилка «примерно час-два» в ответе — не обещание", guard(ans(MY1, head="Сведу листы примерно через час-два — покажу, как будет готово.")), False)
 chk("владелец: «вернусь через час» без задачи в «Моём ходе» — отказ (раньше «через час» без числа не ловилось)", guard(ans(MY1, head="Вернусь через час с ответом.")), True, "обещание со временем")
-# Штурман: вопрос «открыть чат?» хозяину уходит точным шаблоном, без «Мой ход / Ваш ход» — иначе его «да» не сверится
-QS = "Открыть Штурману личный чат «Друг Иван»? Ответьте «да» на это сообщение. ⟦open:555000111⟧"
-chk("Штурман: точный шаблон вопроса хозяину, без кнопок — уходит без двух строк", guard(QS, None), False)
-chk("Штурман: закрытая группа — тот же шаблон, уходит", guard(QS.replace("личный чат", "закрытая группа"), None), False)
-chk("Штурман: шаблон с кнопками — правило двух строк снова действует", guard(QS, B2), True, "Мой ход")
-chk("Штурман: шаблон с файлом — правило действует", guard(QS, None, files=["/tmp/x.txt"]), True)
-chk("Штурман: шаблон в рабочей группе — не исключение", guard(QS, None, chat="-1001"), True, "Мой ход")
-chk("Штурман: шаблон плюс лишняя строка — не исключение", guard(QS + "\nИ ещё одно.", None), True, "Мой ход")
-chk("Штурман: похожий текст без метки ⟦open:…⟧ — не исключение", guard(QS.split(" ⟦")[0], None), True, "Мой ход")
-chk("Штурман: перевод строки в имени чата — не исключение", guard(QS.replace("Друг Иван", "Друг\nИван"), None), True, "Мой ход")
+# Штурман: шаблон «открыть чат?» больше не исключение — правило двух строк снято для всех (20.12)
 # OWNER_ID is not set: the only person in allowFrom is the owner — the rule stays for them
 OWNERLESS = {k: v for k, v in env.items() if k != "OWNER_ID"}
 os.remove(os.path.join(home, ".claude", "hooks", "internal-chats.json"))
@@ -273,39 +234,7 @@ def guard_ownerless(text, buttons=B2, chat="555"):
                        capture_output=True, text=True, env=OWNERLESS, timeout=30)
     try: h = json.loads(r.stdout)["hookSpecificOutput"]; return h["permissionDecision"] == "deny", h.get("permissionDecisionReason", ""), r.returncode
     except Exception: return False, "", r.returncode
-chk("OWNER_ID не задан, в allowFrom один человек — он владелец: ответ без двух строк — отказ", guard_ownerless("Готово, файл в папке."), True, "Мой ход")
+chk("20.12: OWNER_ID не задан, в allowFrom один человек — он владелец: ответ без двух строк — уходит", guard_ownerless("Готово, файл в папке."), False)
 chk("OWNER_ID не задан: клиентская группа — без двух строк уходит", guard_ownerless("Виктор, вот три примера.", None, chat="-1002"), False)
-# the reasons come in the answer's language: an English answer gets English hints, a Russian one — Russian as before
-EB2 = [[{"label": "Show the draft", "choice": "show", "style": "success"}, {"label": "Not now", "choice": "later"}]]
-EMY = "My move: nothing is running — waiting for you."; EYOU = "Your move: I suggest looking at the draft."
-def chk2(name, good, why=""):
-    global ok, n
-    n += 1; ok += bool(good); print(("✅ " if good else "❌ ") + name + ("" if good else "  ← " + str(why)[:300]))
-def cyr(why): return any("а" <= ch.lower() <= "я" or ch in "ёЁ" for ch in why.replace("Не отправляю: ", ""))
-d, why, _ = guard("The report is ready.", EB2)
-chk2("EN: без двух строк — отказ по-английски, с обеими метками", d and "«My move: …» and «Your move: …»" in why and not cyr(why), why)
-d, why, _ = guard("Done.\nMy move: working on it.\n" + EYOU, EB2)
-chk2("EN: «My move» не из трёх форм — три формы названы по-английски", d and "doing now" in why and "in the Scheduler" in why and "nothing is running" in why and not cyr(why), why)
-d, why, _ = guard("Done.\n" + EMY + "\n" + EYOU, [[{"label": "Show the draft", "choice": "show", "style": "success"}]])
-chk2("EN: одна кнопка — число по-английски", d and "2–3 step buttons (now 1)" in why and not cyr(why), why)
-d, why, _ = guard("Done.\n" + EMY + "\n" + EYOU, [[{"label": "Show the draft", "choice": "show"}, {"label": "Not now", "choice": "later"}]])
-chk2("EN: первая кнопка не зелёная", d and "green (style: success)" in why and not cyr(why), why)
-d, why, _ = guard("Done.\n" + EMY + "\n" + EYOU, [[{"label": "Show the draft", "choice": "show", "style": "success"}, {"label": "Got it", "choice": "ok"}]])
-chk2("EN: пустая кнопка «Got it»", d and "are not buttons" in why and not cyr(why), why)
-d, why, _ = guard("Done.\n" + EMY + "\nYour move: nothing needed.", EB2)
-chk2("EN: «nothing needed» в «Your move»", d and "recommended next step" in why and not cyr(why), why)
-d, why, _ = guard("I'll send the file tomorrow.\n" + EMY + "\n" + EYOU, EB2)
-chk2("EN: обещание со временем без задачи", d and "names no Scheduler job" in why and not cyr(why), why)
-d, why, _ = guard("Done.\nMy move: doing now — " + "very " * 50 + "long.\n" + EYOU, EB2)
-chk2("EN: строка длиннее 200", d and "up to 200 characters" in why and not cyr(why), why)
-d, why, _ = guard("Отчёт is ready, файл report.pdf.", EB2)
-chk2("русский ответ с английскими словами — подсказка русская", d and "Мой ход" in why and "My move: …" not in why, why)
-d, why, _ = guard("Готово.\nМой ход: работаю.\n" + YOU)
-chk2("русские метки — русская подсказка, как раньше", d and "трёх форм" in why and "doing now" not in why, why)
-d, why, _ = guard("Tayyor, fayl papkada.", EB2)
-chk2("узбекский ответ латиницей без меток — английская подсказка (uz-текстов пока нет), не тишина", d and ("My move" in why or "Мой ход" in why), why)
-d, why, _ = guard("Tayyor.\nMening yurishim: ishlayapman.\nSizning yurishingiz: qoralamani ko‘ring.", EB2)
-chk2("узбекские метки — подсказка русская, как раньше (uz ждёт носителя)", d and "трёх форм" in why, why)
-chk("EN: правильный ответ уходит", guard("Done.\n" + EMY + "\n" + EYOU, EB2), False)
 shutil.rmtree(home, ignore_errors=True)
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)
