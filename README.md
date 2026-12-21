@@ -182,7 +182,7 @@ Mila Agent is **built with Claude Code**: Claude Code, the Telegram plugin [mila
   use and do not allow serving other people through them. See
   [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
 - [Bun](https://bun.sh) and git.
-- A Telegram bot token from `@BotFather`.
+- A Telegram bot: made on the birth page in one tap; only `mila onboard` in the terminal asks for a token from `@BotFather`.
 - `~/.local/bin` on your `PATH` — the `mila` launcher goes there (the installer tells you if it is missing: `export PATH="$HOME/.local/bin:$PATH"`).
 - Nothing else: your Telegram id is set by `mila onboard` (step 3). Setting it by hand: `MILA_OWNER_ID=<your id> ~/mila/install/install.sh`.
 
