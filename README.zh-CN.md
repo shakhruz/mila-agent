@@ -15,11 +15,9 @@ Mila 像团队成员一样工作：你在团队群里给她一个任务，她会
 </p>
 
 <p align="center">
-  <a href="#快速开始"><b>安装</b></a> ·
-  <a href="docs/THREAT-MODEL.md"><b>威胁模型</b></a> ·
-  <a href="docs/README.md"><b>文档</b></a> ·
-  <a href="https://github.com/shakhruz/mila-agent/discussions"><b>社区</b></a> ·
-  <a href="https://milaagent.com">milaagent.com</a>
+  <a href="docs/THREAT-MODEL.md">威胁模型</a> ·
+  <a href="docs/README.md">文档</a> ·
+  <a href="https://github.com/shakhruz/mila-agent/discussions">社区</a>
 </p>
 
 <p align="center">
@@ -28,7 +26,7 @@ Mila 像团队成员一样工作：你在团队群里给她一个任务，她会
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <b>中文</b> · <a href="README.ru.md">Русский</a> · <a href="README.uz.md">Oʻzbekcha</a></p>
+<p align="center"><a href="README.md">English</a> · <b>中文</b> · <a href="README.ru.md">Русский</a> · <a href="README.uz.md">Özbekça</a></p>
 
 ---
 
@@ -39,10 +37,13 @@ Mila 像团队成员一样工作：你在团队群里给她一个任务，她会
 ## 今天已经能用
 
 - **共同所有人。** 一个业务可以有多位所有人；审批卡片会发给所有人，第一个点的人做决定。
-- **群聊里的团队。** 负责人按 Telegram id 把人加进来；每个群单独设置模式——Mila 主持聊天、被 @ 时回答，或只旁观。陌生人最多从一条没有工具的独立通道得到简短回复。
+- **群聊里的团队。** 负责人按 Telegram id 把人加进来；每个群单独设置模式——Mila 主持聊天、被 @ 时回答，或只旁观。群里的陌生人最多从一条没有工具的独立通道得到简短回复；机器人私聊里的陌生人暂时不回复。
 - **对具体文本的审批。** 任何以你名义发出或要花钱的事，都要等你对这段文本点一下"同意"；每一步都记在审批日志里。
 - **承诺台账。** 每个任务和承诺都连同证据记录下来；"完成"必须有证据。
 - **负责人的今日看板。** 早上的计划、谁在等谁、晚上的总结——在负责人的私聊里。
+- **会自己演练恢复的备份。** `mila backup` 每晚保存无法以其他方式恢复的内容；每周日把备份真正解开到一个临时目录里，其余几晚做轻量检查。`mila doctor` 用一行告诉你上一次完整演练是什么时候。被遮盖的个人数据的密钥单独备份，从不和归档放在一起。
+- **记忆里的个人数据被遮盖。** 电话号码、银行卡号等以标签保存；密钥与记忆分开存放（[pd-vault](skills/pd-vault/)）。
+- **多台设备共用一份记忆——第一个可用版本。** 卡片是带来源的事件；`mila memory sync` 交换它们，所有者可以写入和删除任何卡片，团队成员在旁边补充而不是覆盖，`mila memory find` 用来搜索。
 - **在你自己的服务器上。** Docker 镜像：会话、密钥和 Telegram 接收端在不同的用户下运行（[隔离](docs/ISOLATION.md)）；代码采用 Apache-2.0。
 - **按规则使用 Claude。** 一个 Claude 订阅登录只属于一个人（[安全](SECURITY.md)）；团队请使用你自己的 Anthropic API 密钥。
 
@@ -58,7 +59,7 @@ Mila 像团队成员一样工作：你在团队群里给她一个任务，她会
 
 核心模块的顺序已与 CTO 商定。目前状态：
 
-1. **团队记忆** —— 每个聊天有自己的上下文和卡片，历史折叠进卡片，每个人有自己的保险箱 —— *进行中*
+1. **团队记忆** —— 每个聊天有自己的上下文和卡片，历史折叠进卡片，每个人有自己的保险箱 —— *进行中*（第一个可用版本：多台设备共用一份记忆，v1.7.16）
 2. **按聊天计算费用** —— 每一轮：聊天、模型、token、价格 —— *进行中*
 3. **统一登录和网页聊天** —— 应用和网页聊天共用一个账号 —— *进行中*
 4. **决策** —— 带选项的问题，一键"同意" —— *今天已可用*（Telegram）；面板视图 —— 下一步

@@ -15,11 +15,9 @@ She hands out tasks, keeps track of whose turn it is, and gives the leader a mor
 </p>
 
 <p align="center">
-  <a href="#quick-start"><b>Install</b></a> ·
-  <a href="docs/THREAT-MODEL.md"><b>Threat model</b></a> ·
-  <a href="docs/README.md"><b>Docs</b></a> ·
-  <a href="https://github.com/shakhruz/mila-agent/discussions"><b>Community</b></a> ·
-  <a href="https://milaagent.com">milaagent.com</a>
+  <a href="docs/THREAT-MODEL.md">Threat model</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="https://github.com/shakhruz/mila-agent/discussions">Community</a>
 </p>
 
 <p align="center">
@@ -28,7 +26,7 @@ She hands out tasks, keeps track of whose turn it is, and gives the leader a mor
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
 </p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">中文</a> · <a href="README.ru.md">Русский</a> · <a href="README.uz.md">Oʻzbekcha</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">中文</a> · <a href="README.ru.md">Русский</a> · <a href="README.uz.md">Özbekça</a></p>
 
 ---
 
@@ -39,10 +37,13 @@ When a team grows, everything still runs through the leader: questions, approval
 ## Works today
 
 - **Co-owners.** A business can have several owners; an approval card goes to all of them, and the first to press decides.
-- **The team in a group chat.** The leader lets people in by their Telegram id; the group's mode is set per chat — Mila runs the chat, answers when mentioned, or only observes. Strangers get at most a short answer from a separate lane without tools.
+- **The team in a group chat.** The leader lets people in by their Telegram id; the group's mode is set per chat — Mila runs the chat, answers when mentioned, or only observes. In a group, a stranger gets at most a short answer from a separate lane without tools; in the bot's DMs, strangers are not answered yet.
 - **Approvals on the exact text.** Anything that goes out in your name or costs money waits for a one-tap "yes" on that exact text; every step is in the consent journal.
 - **A ledger of promises.** Every task and promise is written down with its evidence; "done" only with proof.
 - **A day board for the leader.** The morning plan, who is waiting for whom, and the evening summary — in the leader's private chat.
+- **A copy that rehearses its own restore.** Every night `mila backup` archives what cannot be recovered; on Sundays the copy is really restored into a temporary home, other nights get a light check. `mila doctor` says in one line when the last full rehearsal passed. The key to masked personal data is copied separately, never next to the archive.
+- **Personal data masked in memory.** Phone numbers, card numbers and the like are stored as labels; the key lives apart from the memory ([pd-vault](skills/pd-vault/)).
+- **One memory on several devices — first working version.** Cards are events with a source; `mila memory sync` exchanges them, the owner writes and forgets any card, a team member adds alongside instead of overwriting, `mila memory find` searches.
 - **On your own server.** A Docker image with the session, the keys and the Telegram receiver under separate users ([isolation](docs/ISOLATION.md)); the code is Apache-2.0.
 - **Claude, by the rules.** One Claude subscription login belongs to one person ([security](SECURITY.md)); for a team, use your own Anthropic API key.
 
@@ -59,7 +60,7 @@ When a team grows, everything still runs through the leader: questions, approval
 
 The order of the core modules, agreed with our CTO. Status as of today:
 
-1. **Team memory** — a context and a card for every chat, history folded into the card, a safe per person — *in progress* (first working version: each chat in its own short session, thousands of tokens a turn instead of millions)
+1. **Team memory** — a context and a card for every chat, history folded into the card, a safe per person — *in progress* (first working versions: each chat in its own short session, thousands of tokens a turn instead of millions; one memory on several devices, v1.7.16)
 2. **Cost per chat** — every turn: chat, model, tokens, price — *in progress*
 3. **Single sign-on and web chat** — one account for the desktop app and the web chat — *in progress*
 4. **Decisions** — questions with options, «yes» in one tap — *works today* in Telegram (decision cards and approvals); a panel view is next
@@ -96,7 +97,7 @@ It installs the latest release tag, not `main`. Want to look first? Run it with 
 
 <p align="center"><img src="assets/readme/chat.png" alt="A connected chat: a customer asks if the two-bedroom by the sea is free on Saturday, Mila books 11:00 and promises a reminder. Next morning the owner gets one line: new client, viewing Saturday 11:00, reminder set." width="830"></p>
 
-- **Talks in your chats.** Your DMs and the groups you connect, day and night, in the language people write in. Strangers who write to your bot in a DM are not answered yet: see [what Mila can and cannot do](docs/WHAT-MILA-CAN.md).
+- **Talks in your chats.** Your DMs and the groups you connect, day and night, in the language people write in. In a group, strangers get at most a short answer; in your bot's DMs they are not answered yet: see [what Mila can and cannot do](docs/WHAT-MILA-CAN.md).
 - **Remembers every promise.** She opens a task when she promises something and closes it only with proof.
 - **Sums up your morning.** One short summary for you every day.
 - **Runs on a schedule.** «Remind me on Mondays» fires even when the session is closed.
