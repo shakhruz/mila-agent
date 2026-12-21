@@ -77,9 +77,11 @@ Keyinroq: kompyuter ilovasi — bir bosişda işga tuşiriş va kiriş.
 
 Qutidan 3 ta til — **inglizça, rusça, özbekça**; özingiznikini bitta fayl bilan qöşasiz. Mila mijoz qaysi tilda yozsa, öşa tilda javob beradi.
 
+<a id="tez-boshlash"></a>
+
 ## Tez boşlaş
 
-≈ 5 daqiqa. Kerak: Claude Code (Claude obunasi bilan), [Bun](https://bun.sh), `@BotFather`dan bot tokeni.
+≈ 5 daqiqa. Kerak: Claude Code (Claude obunasi yoki API kaliti bilan), [Bun](https://bun.sh), git. Bot tokeni şart emas — bot tuğiliş sahifasida bir bosişda yaratiladi.
 
 ```sh
 curl -fsSL https://github.com/shakhruz/mila-agent/releases/latest/download/get.sh | bash
