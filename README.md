@@ -99,7 +99,7 @@ It installs the latest release tag, not `main`. Want to look first? Run it with 
 
 - **Talks in your chats.** Your DMs and the groups you connect, day and night, in the language people write in. In a group, strangers get at most a short answer; in your bot's DMs they are not answered yet: see [what Mila can and cannot do](docs/WHAT-MILA-CAN.md).
 - **Remembers every promise.** She opens a task when she promises something and closes it only with proof.
-- **Sums up your morning.** One short summary for you every day.
+- **Plans your day.** A day board in your private chat: the morning plan, what is in progress, the evening result — at the times you set with the Scheduler.
 - **Runs on a schedule.** «Remind me on Mondays» fires even when the session is closed.
 - **Asks you for decisions.** A card with buttons, so you answer with one tap.
 - **Stays yours.** Your files live in your home folder. `mila export` and `mila restore` move her to any machine.
