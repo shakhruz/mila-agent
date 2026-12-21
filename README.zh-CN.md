@@ -74,7 +74,7 @@ Mila 像团队成员一样工作：你在团队群里给她一个任务，她会
 
 ## 快速开始
 
-约需 5 分钟。你需要：Claude Code（以及 Claude 订阅）、[Bun](https://bun.sh)、从 `@BotFather` 获取的 Telegram 机器人 token。
+约需 5 分钟。你需要：Claude Code（以及 Claude 订阅或 API 密钥）、[Bun](https://bun.sh)、git。不需要机器人 token——机器人会在诞生页面上一键创建。
 
 ```sh
 curl -fsSL https://github.com/shakhruz/mila-agent/releases/latest/download/get.sh | bash
