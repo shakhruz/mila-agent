@@ -189,12 +189,14 @@ ok += good; print(("✅ " if good else "❌ ") + "карта в caption хозя
 _HK = os.path.join(home, ".claude", "hooks"); os.makedirs(_HK, exist_ok=True)
 for _f in ("internal-chats.json", "leak-guard-exceptions.json"):
     if os.path.exists(os.path.join(_HK, _f)): os.remove(os.path.join(_HK, _f))
-_TAG = "AB" + "C-12" + "34"
+_TAG = "M-" + "06" + "50"; _TAG2 = "LEAK-" + "GUARD-" + "10" + "01"
 for _t, _what in (("Смотрите canon/LAST-WORD.md, там всё", "ссылка на канон"), ("Шаблон лежит в ~/work/templates", "внутренний путь"),
                   ("КАНОН: отвечать коротко", "«КАНОН»"), ("Так решено, слово владельца", "«слово владельца»"), ("Правило утв. владельцем", "«утв. владельцем»"),
-                  ("# Правила из файла ROLE.md\nотвечай коротко", "заголовок о файле"), ("Задача " + _TAG + " закрыта", "метка")):
+                  ("# Правила из файла ROLE.md\nотвечай коротко", "заголовок о файле"), ("Задача " + _TAG + " закрыта", "метка задачи"), ("Сработал " + _TAG2, "метка из двух слов")):
     chk("утечка в группу (%s) — стоп" % _what, {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": _t}}, "deny")
 chk("тот же текст хозяину — уходит (рабочий разговор)", {"tool_name": R, "tool_input": {"chat_id": "111", "text": "Смотрите canon/LAST-WORD.md"}}, "pass")
+for _t in ("Сертификат ISO-" + "9001 приложен", "Рейс HY-" + "2025 вылетает в 10:00", "Счёт INV-" + "2026 оплачен", "Тариф UZ-" + "1000 подходит"):   # коды клиентов — не наши метки
+    chk("в группу «%s» — уходит (не внутренняя метка)" % _t, {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": _t}}, "pass")
 chk("в группу обычный текст с моделью «iPhone 15» и годом «2026» — уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Встреча в 2026 году, снимаем на iPhone 15."}}, "pass")
 json.dump(["-1001"], open(os.path.join(_HK, "internal-chats.json"), "w"))
 chk("группа — внутренний чат дома: утечки нет, уходит", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Смотрите canon/LAST-WORD.md"}}, "pass")

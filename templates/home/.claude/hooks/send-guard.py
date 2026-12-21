@@ -164,7 +164,7 @@ for rx, name in KITCHEN:
         why.append("кухня наружу (%s) — скажи результат словами человека" % name)
 
 # An internal instruction does not go out instead of a text for people: a link to a canon file, an internal path, the canon's
-# own markers, a heading that names a file or the canon, an internal id tag (capital letters, a dash, four digits). The owner's chat and the home's
+# own markers, a heading that names a file or the canon, an internal id tag (a one-letter task prefix, or a tag of two words and more, then a dash and four digits). The owner's chat and the home's
 # internal chats (~/.claude/hooks/internal-chats.json) are working talk — there it is not a leak. A home may add chats in
 # ~/.claude/hooks/leak-guard-exceptions.json (a list of chat ids); a missing or broken file adds nothing.
 LEAK = [
@@ -174,7 +174,8 @@ LEAK = [
     (r"[Сс]лово\s+владельца", "маркер «слово владельца»"),
     (r"утв\.?\s*владельцем", "маркер «утв. владельцем»"),
     (r"(?m)^#\s+.*(?:\.md\b|[Кк]анон)", "заголовок «# …», упоминающий файл или канон"),
-    (r"\b[A-Z]+-\d{4}\b", "внутренняя метка (буквы, дефис, четыре цифры)"),
+    # метка задачи — одна буква-префикс или два слова и больше через дефис, затем четыре цифры; коды клиентов из 2–3 букв (сертификат, рейс, счёт) — не метки
+    (r"\b(?:[MDPQRS]|[A-Z]{2,}(?:-[A-Z]{2,})+)-\d{4}\b", "внутренняя метка задачи"),
 ]
 def _ids_from(name):
     try:
