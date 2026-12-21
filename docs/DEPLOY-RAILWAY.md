@@ -14,8 +14,9 @@ Anthropic API key); Railway bills its own usage separately (new accounts get a t
 
 ## 2. Create the service
 1. Railway → **New Project** → **Deploy from GitHub repo** → `shakhruz/mila-agent`. Railway builds `./Dockerfile`.
-2. Service → **Volumes** → add a volume, mount path **`/home/agent`**. Everything Mila keeps (memory, files, sign-in, keys)
-   lives there; without it a redeploy starts from zero.
+2. Service → **Volumes** → add a volume, mount path **`/var/lib/mila`**. Everything Mila keeps (memory, files, sign-in, keys)
+   lives there; without it a redeploy starts from zero. An older service with the volume at `/home/agent` still runs, but keys and the
+   receiver's files sit outside the volume and Mila sends a card to move it: detach, attach the same volume at `/var/lib/mila`, redeploy.
 3. Service → **Settings → Networking → Generate Domain**, port **8080**. This address is only for two one-time pages:
    the bot token now and, later, a voice key if you want one.
 

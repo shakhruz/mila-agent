@@ -13,7 +13,7 @@ accounts are yours: you make them, Mila never sees your Claude sign-in token.
 | Details | [DEPLOY-RAILWAY.md](DEPLOY-RAILWAY.md) | [DEPLOY-HOSTINGER.md](DEPLOY-HOSTINGER.md) |
 
 Hostinger pulls the public image of the latest release, `ghcr.io/shakhruz/mila-agent:latest`; Railway builds the same image from
-this repository. Both keep everything Mila has on one volume (`/home/agent`), so an update or a restart keeps her memory.
+this repository. Both keep everything Mila has on one volume (`/var/lib/mila`), so an update or a restart keeps her memory.
 
 After the start: write «hi» to your bot. Voice messages — ask Mila «I want to send voice»; she sends a one-time page for a voice key.
 
