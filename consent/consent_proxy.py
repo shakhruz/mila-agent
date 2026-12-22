@@ -2,8 +2,10 @@
 """Consent proxy (RU: «согласие без терминала») — an outside action runs only after the owner said yes to THAT action in Telegram.
 
 Why a proxy and not just a hook: if the session holds the service key, it can repeat the same call with curl from Bash and no hook
-sees it. So the keys live only with this proxy, which runs as a separate OS user (mila-io); the session asks the proxy, the proxy
-shows the owner a card it draws itself, and executes only with a fresh, single-use consent for the exact payload hash.
+sees it. So the keys of its categories (today: publishing) live only with this proxy, which runs as a separate OS user (mila-io);
+Mila's scripts ask the proxy, the proxy shows the owner a card it draws itself, and executes only with a fresh, single-use consent
+for the exact payload hash — or, for paid generations, within a standing permission the owner opened (MANDATE_DAYS, MANDATE_USD_DAY).
+Not a full lock yet (#9): the key keeper still lets the session call Telegram sendMessage, and the image key is in the session's reach.
 
   consent_proxy.py serve --config /etc/mila-io/<mila>/consent.json     # the service (as mila-io)
 
