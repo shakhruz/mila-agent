@@ -13,7 +13,7 @@
 | ♟ **The next move** (RU: Следующий ход) | a person knows from the message itself whose move it is; a promise with a time only on a Scheduler job | `skills/sleduyushchij-hod`, checked by the send guard |
 
 ## Lock
-A word in the owner's name, money, anything that cannot be undone. A lock is a mechanism, not a promise «I will ask»: such actions are run by a separate process, the consent proxy, under another OS user. The session has no service keys — it can only ask.
+A word in the owner's name, money, anything that cannot be undone. A lock is a mechanism, not a promise «I will ask»: such actions are run by a separate process, the consent proxy, under another OS user (in the Mila Agent container); Mila's own scripts only ask it. It is not a full lock yet (#9): the session can still reach Telegram `sendMessage` through the key keeper, and the image-generation key is within its reach.
 
 | Under a lock | What opens it | Where the record is |
 |---|---|---|

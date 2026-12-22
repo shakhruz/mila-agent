@@ -48,7 +48,8 @@ image and voice generation, payment links). Keys for those services are the main
    the owner's bot, a pack, a core update; publishing is off). Not a full lock yet (#9): the key keeper still lets the session call
    Telegram `sendMessage` directly, and the image-generation key is within the session's reach. The publishing key lives only
    with `mila-io`; Mila's own scripts ask the proxy, the proxy shows the owner a card it signs itself, and executes only with a fresh,
-   single-use consent for the hash of that exact payload (text, targets, attachment contents). A changed text or a swapped file
+   single-use consent for the hash of that exact payload (text, targets, attachment contents) — or, for paid generations, within a
+   standing permission the owner opened (up to 7 days and $10 a day; each action brings a receipt with a Stop button). A changed text or a swapped file
    needs a new yes. Unclear input, a silent proxy, a forged or foreign button — no action.
 4. **The send-guard** (`templates/home/.claude/hooks/send-guard.py`) — a safety net for the model's mistakes (a reply to a chat that
    was not connected, a key in the text or in an attached file, a file outside the home or one of the agent's own key and settings
@@ -71,7 +72,7 @@ image and voice generation, payment links). Keys for those services are the main
 | A shell command, a file edit, a tool call | the permission policy: a rule allows routine ones, anything else asks the owner on a card | same |
 | A post through a consent category (publishing) | cloud: the consent proxy, once the publishing category is on (off by default) — a fresh single-use yes for that exact payload | a skill with a key in reach: only the permission policy for its command |
 | A mail, a broadcast, any other service call | the skill asks the owner — behavioural, not a boundary; the permission policy for the command | same |
-| Reading a key file | cloud, rolling out: consent-category keys (publishing) belong to `mila-io`, the session cannot read them; every other key — same as a laptop | nothing: the session can read it |
+| Reading a key file | cloud: the Claude, voice (Deepgram, Groq) and bot keys are with the key keeper, the publishing key with `mila-io` — the session cannot read them; keys typed on the safe page and the image key — same as a laptop | nothing: the session can read it |
 | Spending above a limit | the `spend` skill (pack «Images and paid generations») asks the owner on a card — behavioural: the session could call a service around it | same |
 | Writing in the owner's personal Telegram | the client allows only read, draft, folder and reaction requests — not a boundary | same |
 
@@ -82,10 +83,11 @@ image and voice generation, payment links). Keys for those services are the main
 | Telegram bot token | Mila Agent: the key keeper (`/var/lib/mila/keys`, user `mila-keys`); elsewhere `~/.claude/channels/telegram/.env` (600) | Mila Agent: the keeper's user; elsewhere the session's OS user |
 | Texts of outgoing messages on their way to the archive (Mila Agent) | `/run/mila-keyd/out/` in memory, a file per send, until the receiver takes it (every five seconds) | the keeper's and the receiver's users; not the session |
 | Keys the owner typed on the safe page | `~/work/secrets/<name>.env` (600) | the session's OS user |
-| Publishing key (e.g. Zernio) in the cloud setup, rolling out | consent proxy state (`mila-io`) | only `mila-io` |
-| Mail, image, voice and other service keys (laptop and cloud) | `~/work/secrets/…` or the skill's environment | the session's OS user |
+| Publishing key (e.g. Zernio) in the cloud setup | consent proxy state (`mila-io`) | only `mila-io` |
+| Voice keys (Deepgram, Groq) in Mila Agent | the key keeper (`/var/lib/mila/keys`, user `mila-keys`) | the keeper's user |
+| Mail, image and other service keys; on a laptop also the voice keys | `~/work/secrets/…` or the skill's environment | the session's OS user |
 | The owner's Telegram user session (add-on) | `~/work/secrets/owner-tg/` (700) | the session's OS user — full access to that account |
-| The owner's Claude sign-in | Claude Code's own credentials store | the session's OS user |
+| The owner's Claude sign-in | Mila Agent: the key keeper; elsewhere Claude Code's own credentials store | Mila Agent: the keeper's user; elsewhere the session's OS user |
 
 ## Known gaps — said plainly
 

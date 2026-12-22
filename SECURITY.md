@@ -57,7 +57,8 @@ session runs with `--dangerously-skip-permissions` and the container is the boun
 (`consent/`) runs in the Mila Agent image as a separate OS user (`mila-io`) once the key keeper is on and the owner is set
 (`MILA_IO=off` turns it off); `install.sh` does not install it. Mila's own scripts for paid generations, messages from the
 owner's bot, packs and core updates go through it: it draws the card itself, takes only the owner's press, needs a single-use
-yes for that exact payload and keeps a journal. It is not a full lock yet (#9): the key keeper still lets the session call
+yes for that exact payload and keeps a journal. For paid generations the owner may open a standing permission (up to 7 days
+and $10 a day); inside it there is no card, only a receipt with a Stop button. It is not a full lock yet (#9): the key keeper still lets the session call
 Telegram `sendMessage` directly, and the image-generation key is within the session's reach.
 
 ## The development-channels flag
