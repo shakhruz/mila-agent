@@ -16,6 +16,8 @@
 "6b0519f969bd848c",
 "73298fb1da5199e7",
 "73c329f61204928a",
+"7a0d0c74056c956f",
+"8378efd6059e4672",
 "86e7ff03dc6cee19",
 "a9152f85a84655b7",
 "aa5cadda8db9a43e",
@@ -31,9 +33,15 @@
 ],
 "{claude}/hooks/baraban.py": [
 "04ce1450db214b85",
+"06b799374ab07f5b",
 "098b40e0f52983ba",
+"1829e7371bffdc5b",
+"2363ebdb49a6d469",
+"42d7477582c3d6ca",
+"4e0584f7d0e9aa5f",
 "4e6f7d2c2aea2cc1",
 "59713c6baaf9189b",
+"6748ae61e1327693",
 "737f4e463be82940",
 "74fd8f0469d66b32",
 "92d9575f0aac7c73",
@@ -66,19 +74,23 @@
 "b48772065c1127bf"
 ],
 "{claude}/hooks/chats_index.py": [
-"5df90ca5281acfa5"
+"5df90ca5281acfa5",
+"6219b20cf4106544"
 ],
 "{claude}/hooks/claude_login.py": [
 "004d021a5dc8821a",
 "04b6af27b12a196f",
 "0509d1070667d9fe",
 "28ebdfd637b0adcb",
+"4fac5d781d0754e1",
 "5b90e731e3ebc269",
 "8397114a724e02d2",
 "9475ffe32813e1b0",
+"99806c5c588abe31",
 "af879592f0d1e1c5",
 "bb82857edb6baf92",
-"de7163d6dc96cc9d"
+"de7163d6dc96cc9d",
+"f387038368bb40c1"
 ],
 "{claude}/hooks/companion-feeder.py": [
 "06a7d4fa716c3c07",
@@ -91,12 +103,18 @@
 "58ac80deb73e018d",
 "5a255fe002534471",
 "6a33d290455f0ff2",
+"7ed30e24472f4ef0",
 "8f074ebdd7f43da7",
 "9a1b829d05ed7553",
+"9ad62ead52a924e1",
 "a474f504c501bad6",
 "c528ebb2ccf53411",
 "d43c72421fb12ebe",
-"e1b404d0f8f4eac8"
+"e1b404d0f8f4eac8",
+"fcc9569d2a9ca045"
+],
+"{claude}/hooks/cron-guard.py": [
+"b56f249544f0ba51"
 ],
 "{claude}/hooks/crons-keeper.py": [
 "49d1eae253e53d6a",
@@ -108,6 +126,7 @@
 "{claude}/hooks/doctor.py": [
 "1137c0950131ca46",
 "1202e056571f0b43",
+"1ac93ed3f8ab6e69",
 "288a045d6ddbf465",
 "2e83b87e4524b9e9",
 "383bedbdbfc7d670",
@@ -122,6 +141,8 @@
 "78536519efc8ccc6",
 "8482e0fe1b0b063a",
 "865117127bf8be29",
+"92add04adf6fffc1",
+"98be7bd8c4cec6e3",
 "b0e073d722377951",
 "b3257496123f419a",
 "b76177afebb85a89",
@@ -129,6 +150,14 @@
 "d2d2d41274bd7690",
 "edb67b84f2741e16",
 "f04119d7288ebfba"
+],
+"{claude}/hooks/dom_fd.py": [
+"57af5e56f60c3c9e",
+"5d95ea97cb7a3021",
+"7dee7d492986e985",
+"a6111d87b745922c",
+"d731e63ba8501718",
+"f2bfca1184bab8eb"
 ],
 "{claude}/hooks/done-guard.py": [
 "177cf5778721a33d",
@@ -155,8 +184,10 @@
 "05b7d74c8cd6f4d1",
 "08ec0276276badef",
 "312c0442cee4f2d8",
+"394bf0c10ab512fa",
 "3d97ebd3891f3d5d",
 "47b0b83f83b64b85",
+"4d0d716b11010701",
 "721bda6457611af3",
 "72a608dda95f10fe",
 "a43a69ed71e68513",
@@ -257,18 +288,57 @@
 "c2ba5987682a7d19",
 "d4fea085ff4bcc88"
 ],
+"{claude}/hooks/pamyat_poisk.py": [
+"dd3d4ca6bfaf5033"
+],
+"{claude}/hooks/pamyat_uzel.py": [
+"0285b44aac92b0ae",
+"02baab0bc96c862a",
+"0bd1e5d1b71c6bc8",
+"33ead6b9366faf09",
+"74f327e20114f8e9",
+"af0f20f722056ee0",
+"e6d5fb4650f575aa",
+"e6f7c53fa7a37112"
+],
+"{claude}/hooks/pamyat_uzel_http.py": [
+"01a93f4ca5c3c15d",
+"2710c703e0d78c0a",
+"c6dc737e8ba5cadb"
+],
+"{claude}/hooks/pamyat_zhurnal.py": [
+"0b12c8a3b6ecb3bd",
+"13a11f388e062f8c",
+"96d156f2c3860ae7",
+"a0b64adfca755583",
+"bea5c5e8d161f411",
+"cd00a477472a7303",
+"e5ae29f08719c6b2",
+"edab5ef65bb6b739",
+"fc59fa1dd57e4a52"
+],
 "{claude}/hooks/pd-mask.py": [
 "eb620412355f1838"
 ],
 "{claude}/hooks/records.py": [
+"259d554cd35ed109",
+"841fcb9855a729be",
 "9b27ec87ce60d3fe",
 "bca1fa9358c92440"
 ],
 "{claude}/hooks/reply-required.py": [
+"438db3bc482f98d2",
+"5218bb241e74c263",
+"67075d8d60f1ba12",
 "77869e7b15a0b2a8",
+"8c5144c104dd2384",
 "9b9740327285de8f",
+"9bf5085b1730325f",
 "ca59cb499c7c2d5b",
-"dce9ca404b38fa2c"
+"dce9ca404b38fa2c",
+"de15afb364f064fe",
+"e8dc27e7011dbd6f",
+"fd73869b489b2e55"
 ],
 "{claude}/hooks/run-allow.py": [
 "904d858a1ac20ca6"
@@ -291,12 +361,16 @@
 "0eee0460cee123e3",
 "2354dfedcfa4d34a",
 "2363d6dafca3f0e6",
+"269b80bb9d374423",
 "2a1e6a5f1715e89c",
 "2b7c43f92dd515fa",
+"2c1e8e44a6680013",
 "2c5d6675c1d772a1",
 "2d265008aa06b6aa",
 "331a6e26d7186ac8",
+"3445b2b445d7c76f",
 "43ef6e4d8afde0b3",
+"46a3ebb49741de5e",
 "49a4d91f6df9070b",
 "4a97a2afc96d4b0a",
 "501e0cdadf98f32a",
@@ -309,6 +383,7 @@
 "6d73331e9aac3c4a",
 "7461ac8186167aa3",
 "76ef42e8ea75b56c",
+"8dc8c13ca2db10ac",
 "9d46b82c82f2fbb0",
 "a98b2621a0ef1d74",
 "acb321774a7a3a18",
@@ -327,6 +402,7 @@
 "91f5207063904945",
 "b3e7a7cc3cf9a7c8",
 "c3d93be8470012f5",
+"e878b371a3c2c37f",
 "f293aae8be532180"
 ],
 "{claude}/hooks/shell_name.py": [
@@ -342,7 +418,10 @@
 "{claude}/hooks/telegram-inbox-feed.py": [
 "21c7d35ff85fb13d",
 "2f2f10550bb18b43",
+"65391d37b7dbd583",
 "70079691b9b63160",
+"7b6fd3ec01d638b2",
+"b6a83a99bacad310",
 "fca77dbc25d41395"
 ],
 "{claude}/hooks/test_backup_encrypt.py": [
@@ -358,23 +437,51 @@
 "a8c4d0786e14f6f0",
 "bc2f6bc470f23fbe"
 ],
+"{claude}/hooks/test_backup_restore.py": [
+"4a8fa3522b01585c",
+"4ebafbab655c6a20",
+"5c8091d5ab863cff",
+"f35bafbcd4401660"
+],
 "{claude}/hooks/test_backup_space.py": [
 "5c35eacf9e1a6535",
 "7d8d080433e145b2",
 "e88e2805a747b45c"
+],
+"{claude}/hooks/test_backup_verify.py": [
+"04d0479c3ce4fc2f",
+"5c97cfe490d13947",
+"75816bc65720db1d",
+"9b59377f846b8a56",
+"a5d4bc93021eb784",
+"eaf6397e7dd27bab",
+"fc88a2e932a4df74"
+],
+"{claude}/hooks/test_backup_work.py": [
+"1eb10ce73d49c9af",
+"2a6e14a00c73bd3e",
+"90923d5e148e8a0e",
+"d9c06d1aed4c1444",
+"f464c19ace99a865",
+"ffe894f15f5174fb"
 ],
 "{claude}/hooks/test_baraban.py": [
 "20b8e4c96a091e85",
 "2d6592864eaa4be0",
 "2dcf370efda175be",
 "50ea7e613d93fcb4",
+"575b322f10a5351f",
 "6109c54fdc27670f",
+"676856591429c44a",
+"6dff509815673a1d",
 "76ea62ed262cd459",
+"91a110888408afad",
 "95e7406053ce9d17",
 "b73d6c00141f7594",
 "b747a9585ae0cc7b",
 "d07af19965656304",
 "d26827c6f82f07b4",
+"e0383a59b7d5c82a",
 "fcca6fb1b6409eac"
 ],
 "{claude}/hooks/test_birth.py": [
@@ -390,13 +497,29 @@
 "797b3099ae1c6722",
 "823031374793365b",
 "b47d09910d4bb775",
-"d268719cfbcf3b5d"
+"b917cdc0e9c64caa",
+"d268719cfbcf3b5d",
+"ee3c5665a2f58047"
+],
+"{claude}/hooks/test_cron_guard.py": [
+"ae5869fe369aa260"
 ],
 "{claude}/hooks/test_crons_keeper.py": [
-"c549023d4e61a7e2"
+"c549023d4e61a7e2",
+"ee9f1dfff656f228"
 ],
 "{claude}/hooks/test_doctor_acl.py": [
 "fbbfbc04b39b5c5b"
+],
+"{claude}/hooks/test_doctor_backup.py": [
+"018b4b6de58f7530",
+"1742f224f99b30ba",
+"20cb427ddb74df1a",
+"2e771e36a362c509",
+"5238f92b6e652a2c",
+"6ec00f4c0e0318f8",
+"d0abdf205973e86b",
+"fa89e29bddb92a6f"
 ],
 "{claude}/hooks/test_doctor_daemon.py": [
 "2b25e07dfd1a30f6",
@@ -424,6 +547,14 @@
 "{claude}/hooks/test_doctor_unborn.py": [
 "9a6991c58f242393"
 ],
+"{claude}/hooks/test_dom_fd.py": [
+"1967fd2075119f4b",
+"69c49d3fb353d9de",
+"e6073aa3c174fe4d",
+"f2e87a85823c6f5d",
+"f5f3d94690647411",
+"fb0c4f033fb5c278"
+],
 "{claude}/hooks/test_done_guard.py": [
 "100b5b8684434c03",
 "ecdb48a19c4b7251"
@@ -434,6 +565,10 @@
 "5d4e6549c096d6f3",
 "764534aeb8e119a7",
 "f7e8dbf47fec5e4d"
+],
+"{claude}/hooks/test_feeder_hold.py": [
+"3b1ac98d91d1dae1",
+"68f2db1dfbd45ab4"
 ],
 "{claude}/hooks/test_feeder_queue.py": [
 "2e5e5fa4d40f4110",
@@ -452,6 +587,11 @@
 "2140cc241d8ff0de",
 "3cdb8a228aeac00a",
 "69dadc8fcbe83c2a"
+],
+"{claude}/hooks/test_hello_lines.py": [
+"0a4d103700328436",
+"368a7ae2c47f0b03",
+"fa49b64a8004c13c"
 ],
 "{claude}/hooks/test_hod_stream.py": [
 "55c7f94d60afd3a2",
@@ -512,6 +652,7 @@
 ],
 "{claude}/hooks/test_next_move.py": [
 "0abfdf7bfacaaf65",
+"47cc1dae92746afa",
 "4d4594667483f86d",
 "591136a3c9320ffa",
 "974147abdcc27a69",
@@ -532,14 +673,54 @@
 "8000508ca79994dd",
 "bdfd253abc4e5956"
 ],
+"{claude}/hooks/test_pamyat_cli.py": [
+"81fdc1eb6d1ea78f",
+"b21b8cbe56fcf4f5",
+"d54ffad237fc9fbb",
+"f26f02bf8148f753"
+],
+"{claude}/hooks/test_pamyat_poisk.py": [
+"f3fbc0676e010228"
+],
+"{claude}/hooks/test_pamyat_uzel.py": [
+"234b316bc329da4e",
+"3b771106f7e52410",
+"6f336005a614e23c",
+"a77bfd0b549a4866",
+"c3095a43e2d7ca20",
+"cbbf7a7842ea5203",
+"dbef73d0febc5644",
+"e1cda3afeb84f773"
+],
+"{claude}/hooks/test_pamyat_uzel_http.py": [
+"033b46be88580fe0",
+"6ae175b24a463374",
+"71f60ef30c28f8d3",
+"b4bf750ab004abf9"
+],
+"{claude}/hooks/test_pamyat_v2.py": [
+"329ad411b0aa1377",
+"67591b60bff2f02c",
+"a77366f94182ca46"
+],
+"{claude}/hooks/test_pamyat_zhurnal.py": [
+"a1d1451542e676a2",
+"fedcb69654af56ea"
+],
 "{claude}/hooks/test_records.py": [
+"1c8f26688d3ba652",
+"338b49a01df9fa49",
+"34515985ec6d3399",
+"347886d369ce6eee",
 "83a2d02581623939"
 ],
 "{claude}/hooks/test_reply_required.py": [
 "1733fdecb4fb8752",
+"49e929e087d6d027",
 "8180005a5c8d3ee5",
 "ba32cac84d19081a",
-"d2a5e6a1865d0db5"
+"d2a5e6a1865d0db5",
+"f4c1cfdc3b4e3e8d"
 ],
 "{claude}/hooks/test_run_allow.py": [
 "14cce0914debb53e"
@@ -562,7 +743,9 @@
 ],
 "{claude}/hooks/test_send_guard.py": [
 "137ba8ec42ac94c9",
+"14d29613fbf81508",
 "17b80bddea6b15e9",
+"1e03c880dc9d77da",
 "215510962e8e54f8",
 "2548ab353ff3e996",
 "3b9ca30655aae60d",
@@ -573,6 +756,9 @@
 "7f21e635eea964a2",
 "831278672ed114b9",
 "863c34e58d030bf1",
+"98116a46ab8e192a",
+"98cf9d0a90b9d58a",
+"9c7a2664e6a39354",
 "9f034f8b1dcb12da",
 "9ff3f9a53382c49b",
 "a7a5f98644a3c66e",
@@ -580,6 +766,10 @@
 "d160cf5429860e6e",
 "e150868951207c80",
 "ee4051f853bce38e"
+],
+"{claude}/hooks/test_session_start_senior.py": [
+"4da69151aa6014a9",
+"a6ad275bb6d63f88"
 ],
 "{claude}/hooks/test_session_start_volume.py": [
 "0d7a439cd2a09e36",
@@ -596,9 +786,12 @@
 "f4856af97ddca3bc"
 ],
 "{claude}/hooks/test_team_hearing.py": [
+"14fa99653fa4c75d",
+"2d977001c11a6d9c",
 "737fb858ac074a0c"
 ],
 "{claude}/hooks/test_tg_delivery.py": [
+"0f16f08ebf2f9978",
 "535089435ecd755c",
 "6e9ed8ff042e3cf7",
 "6f07c77beed11008",
@@ -608,15 +801,21 @@
 "7fdf3314b7049aed"
 ],
 "{claude}/hooks/tg_delivery.py": [
+"2ab07a2de3c3d879",
 "605deab74e8294db",
 "647d77b33cc1be6b",
 "9e93d5bd49c55bf6"
 ],
 "{claude}/hooks/turns_collect.py": [
+"498eccc84ecf4fbe",
+"8457fcc9abde83ae",
+"93b540ef50b7b189",
 "dde27d6e683042a2",
-"ecd10ccea61e794a"
+"ecd10ccea61e794a",
+"eceda2dfb1fe2f85"
 ],
 "{claude}/hooks/usage_collect.py": [
+"49a7af10deada786",
 "a9a0defd72f13474"
 ],
 "{claude}/skills/ab-test": [
@@ -662,6 +861,7 @@
 "0f84336b8f5863d9",
 "24b5ff342b412d31",
 "42c6124f73e0fc7f",
+"61b885226c8eb886",
 "6fc01623a8e5126f",
 "a5d2414df254be68",
 "b342c6fbe39b3d66",
@@ -822,6 +1022,7 @@
 "{claude}/skills/memory-audit": [
 "0ef16043229e8503",
 "540a17b5af814f3a",
+"6d5b60ff02d13232",
 "a9218e34cafd3f81",
 "db13b3d380d86741"
 ],
@@ -845,6 +1046,7 @@
 "3b893628375b32e0",
 "641ae137c73380a7",
 "64661e489b340f56",
+"af6a1197e1e8c15c",
 "b8e71bd5d5d13783",
 "ffb673d5e23ac421"
 ],
@@ -889,6 +1091,7 @@
 "280d166c42a160ce",
 "2d4e33a21b50334c",
 "3a4090c6c330038f",
+"3f5cf45ea9aafc86",
 "40cf9ab4bae4ed7a",
 "4550dc7a6474b880",
 "50ff654bb17782be",
@@ -1022,6 +1225,7 @@
 "fa52dcfee7546545"
 ],
 "{claude}/skills/raspisanie": [
+"00012b2987ba4335",
 "0e87aea71d8197e8",
 "48554bb4116560d9",
 "54b837354f85e147",
@@ -1043,6 +1247,7 @@
 "{claude}/skills/safe-link": [
 "0688b18306322b21",
 "42d5dbca0119d9e8",
+"442d0557b39aefd9",
 "6b17865c9a39ac26",
 "919f7b840de2328f",
 "ca11e83590737f84",
@@ -1144,7 +1349,8 @@
 ],
 "{claude}/skills/vidzhet": [
 "afd4856b723dcb86",
-"d7870ba706302aa1"
+"d7870ba706302aa1",
+"f6845743c610ce85"
 ],
 "{claude}/skills/visual": [
 "6624cb57fb80e4b2",
@@ -1189,10 +1395,12 @@
 "{home}/.local/bin/mila": [
 "0db8a8e84beb0b6b",
 "1df5b15748813855",
+"36db79a0d2929e86",
 "408e1d68eabfd463",
 "415bcfc29845d2ab",
 "4162191b10fb28a6",
 "55b04fa0061e0f72",
+"56c3224bef8d1911",
 "5920c90c6b36a95d",
 "59af54d004304155",
 "5bff1840cad2922e",
@@ -1208,13 +1416,16 @@
 "b7559dcceb1dcadf",
 "b88e35b9b3b89389",
 "b9a2dc4735553699",
+"bfc705bb8c797597",
 "c30e89fd31ffe75f",
 "e634d3a2a32baca1",
 "ea677029ba2d0224",
 "fa7954f8501b249b"
 ],
 "{work}/CONSTITUTION.md": [
+"41e0d4a668f196da",
 "7479eee31c6f2c66",
+"75f172c36c30a95b",
 "8447ce033a3c3482",
 "c313b612f76cf4d1"
 ],
@@ -1222,9 +1433,12 @@
 "0dca801e2b7eadd7",
 "156aaf05f3365b44",
 "5395b298ac6737b1",
-"b93f84ea069b58b0"
+"893037ecd2d075e0",
+"b93f84ea069b58b0",
+"dd51ed63bac01b1a"
 ],
 "{work}/canon/LIVE-TODAY.md": [
+"390124469c45770d",
 "e25f7fa52b6ea8b9"
 ],
 "{work}/canon/OBDUMYVANIE.md": [
@@ -1232,21 +1446,26 @@
 "a447de973fe6ab69"
 ],
 "{work}/canon/QUALITIES.md": [
-"7a9ad9ead317a8c2"
+"4326e602bd67170a",
+"7a9ad9ead317a8c2",
+"c6a45320c92ca0cb"
 ],
 "{work}/canon/REFRAME.md": [
-"c880481cd851dc9b"
+"c880481cd851dc9b",
+"ddbeb7a9aa7906f2"
 ],
 "{work}/canon/TALANT.md": [
 "8c4dbf653006762a"
 ],
 "{work}/canon/TEAM-CONTACTS.example.md": [
-"0d016b5dc2bc633c"
+"0d016b5dc2bc633c",
+"3606b4872939f60d"
 ],
 "{work}/canon/THINKING-BUDGET.md": [
 "58b5543d3f55556e"
 ],
 "{work}/canon/WEEK-RHYTHM.md": [
+"4ef02643aaeb0c51",
 "801c31a3c332bde0",
 "f5c7a448ece36503",
 "fea76874dae86013"
