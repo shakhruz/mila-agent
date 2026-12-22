@@ -54,8 +54,11 @@ It is pattern matching, so it is **not** a security boundary against a hostile s
 text, or use another tool. The boundaries are who may write to the session (pairing, allowlist, the group mode) and, in the
 container (Mila Agent), the key keeper for keys — on a laptop install the keys are in files and variables the session can read. Permission prompts (`default: ask`) are a boundary only on a laptop; in the container (Mila Agent) the
 session runs with `--dangerously-skip-permissions` and the container is the boundary. A consent proxy for outward actions
-(`consent/`: keys held by a separate OS user, single-use consent for the exact payload) exists in the code but is not installed
-by `install.sh` or the image yet.
+(`consent/`) runs in the Mila Agent image as a separate OS user (`mila-io`) once the key keeper is on and the owner is set
+(`MILA_IO=off` turns it off); `install.sh` does not install it. Mila's own scripts for paid generations, messages from the
+owner's bot, packs and core updates go through it: it draws the card itself, takes only the owner's press, needs a single-use
+yes for that exact payload and keeps a journal. It is not a full lock yet (#9): the key keeper still lets the session call
+Telegram `sendMessage` directly, and the image-generation key is within the session's reach.
 
 ## The development-channels flag
 

@@ -43,9 +43,11 @@ image and voice generation, payment links). Keys for those services are the main
    rules decide routine tools, anything else asks the owner on a card with a deadline; a broken policy file turns everything into
    `ask`, never `allow`; a storm limit stops card floods. The owner's press is not written to the decision log yet.
    The policy is evaluated in the plugin (the `mila-telegram` repository), the rules live here.
-3. **Outward actions in the cloud — the consent proxy** (`consent/`; in the code, not installed by `install.sh` or the image yet;
-   one category — publishing). The keys of
-   consent categories live only with a separate OS user (`mila-io`); the session asks the proxy, the proxy shows the owner a card it signs itself, and executes only with a fresh,
+3. **Outward actions in the cloud — the consent proxy** (`consent/`; runs in the Mila Agent image as `mila-io` once the key
+   keeper is on and the owner is set; not installed by `install.sh`. Categories on by default: a paid generation, a message from
+   the owner's bot, a pack, a core update; publishing is off). Not a full lock yet (#9): the key keeper still lets the session call
+   Telegram `sendMessage` directly, and the image-generation key is within the session's reach. The publishing key lives only
+   with `mila-io`; Mila's own scripts ask the proxy, the proxy shows the owner a card it signs itself, and executes only with a fresh,
    single-use consent for the hash of that exact payload (text, targets, attachment contents). A changed text or a swapped file
    needs a new yes. Unclear input, a silent proxy, a forged or foreign button — no action.
 4. **The send-guard** (`templates/home/.claude/hooks/send-guard.py`) — a safety net for the model's mistakes (a reply to a chat that
@@ -67,7 +69,7 @@ image and voice generation, payment links). Keys for those services are the main
 | A reply to a chat that was not connected | the plugin refuses an unknown `chat_id`; the send-guard blocks it too | same |
 | A reply in a connected chat | the send-guard (patterns: keys, server paths, another client's matters) — a safety net only; ordinary replies go without asking | same |
 | A shell command, a file edit, a tool call | the permission policy: a rule allows routine ones, anything else asks the owner on a card | same |
-| A post through a consent category (publishing today) | cloud, rolling out: the consent proxy — a fresh single-use yes for that exact payload | a skill with a key in reach: only the permission policy for its command |
+| A post through a consent category (publishing) | cloud: the consent proxy, once the publishing category is on (off by default) — a fresh single-use yes for that exact payload | a skill with a key in reach: only the permission policy for its command |
 | A mail, a broadcast, any other service call | the skill asks the owner — behavioural, not a boundary; the permission policy for the command | same |
 | Reading a key file | cloud, rolling out: consent-category keys (publishing) belong to `mila-io`, the session cannot read them; every other key — same as a laptop | nothing: the session can read it |
 | Spending above a limit | the `spend` skill (pack «Images and paid generations») asks the owner on a card — behavioural: the session could call a service around it | same |
