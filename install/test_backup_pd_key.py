@@ -4,7 +4,7 @@
 не печатается. Дома выдуманные, ключ собирается здесь. Usage: python3 install/test_backup_pd_key.py"""
 import atexit, glob, json, os, shutil, stat, subprocess, sys, tarfile, tempfile
 H = os.path.dirname(os.path.abspath(__file__)); BK = os.path.join(H, "backup.py")
-T = tempfile.mkdtemp(prefix="bkpd-"); atexit.register(shutil.rmtree, T, True)
+T = os.path.realpath(tempfile.mkdtemp(prefix="bkpd-")); atexit.register(shutil.rmtree, T, True)
 ok = n = 0
 os.umask(0o022)      # как у службы: права задаёт код, а не маска песочницы
 def check(name, cond, x=""):
@@ -64,6 +64,12 @@ check("   отметка рядом с архивами (права 600): где
 st = bk(A, "status"); r = bk(A, "run")
 check("   после этого status и run говорят зелёной строкой: ключ хранится отдельно, где, копия сверена; красной строки нет; значение не напечатано",
       all("🟢 Ключ хранилища личных данных хранится отдельно: %s" % kop[0] in x.stdout and "сверена" in x.stdout and "отдельной копии ключа нет" not in x.stdout and "ab12ab12" not in x.vse for x in (st, r)), (st.stdout[-400:], r.stdout[-400:]))
+
+# на Mac временная папка — ссылка (/var → /private/var): место названо через ссылку, копия на месте — строка зелёная, а не «не читается там, где была»
+S = home("S"); put(S, "work/NOW.md", "# клиент X\n"); put(S, VAULT, b"\x01zashifrovano"); put(S, KLF, KL1); os.makedirs(os.path.join(T, "disk")); os.symlink(os.path.join(T, "disk"), os.path.join(T, "disk-ssylka"))
+r = bk(S, "pd-key", "--dest", os.path.join(T, "disk-ssylka", "sejf")); st = bk(S, "status")
+check("   место названо через ссылку на папку: копия сделана, status — зелёная строка с настоящим путём, красной нет", r.returncode == 0
+      and "🟢 Ключ хранилища личных данных хранится отдельно: %s" % os.path.join(T, "disk", "sejf") in st.stdout and "не читается там" not in st.stdout, (r.vse, st.stdout[-600:]))
 
 # 5. ключ сменился, копия пропала
 put(A, KLF, KL2); st = bk(A, "status")
