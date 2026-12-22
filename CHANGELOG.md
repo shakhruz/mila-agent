@@ -15,15 +15,15 @@
 
 **Для хозяина**
 - Строки «Мой ход / Ваш ход» в конце моих ответов больше не обязательны: что делаю я и что советую вам, пишу отдельным сообщением, когда это нужно.
-- Задачи Планировщика больше не замолкают: если срок выпал на тихие часы или я уже спрашивала «продлить?», напоминание всё равно придёт.
-- Ключ от хранилища ваших личных данных теперь не пропадёт вместе с машиной — и по-прежнему не лежит рядом с самим хранилищем.
+- Задачи Планировщика больше не замолкают молча: срок, выпавший на тихие часы, придёт утром, а когда срок самой задачи выйдет, я каждый раз спрошу «продлить?».
+- Для ключа от хранилища ваших личных данных можно сделать отдельную копию: скажите, куда её положить. Без неё после потери машины эти данные не раскрыть; `mila backup status` скажет, есть ли она.
 
 </details>
 
 **For the owner**
 - The «My move / Your move» lines at the end of my replies are no longer required: what I am doing and what I advise, I write as a separate message when it is needed.
-- Scheduler jobs no longer fall silent: if a time fell into the quiet hours or I had already asked «extend?», the reminder still comes.
-- The key to your personal-data vault no longer goes down with the machine — and it still does not lie next to the vault itself.
+- Scheduler jobs no longer go quiet without a word: a time that falls into the quiet hours comes in the morning, and each time a job's own term ends I ask «extend?».
+- The key to your personal-data vault can now have a separate copy: tell me where to put it. Without one, that data cannot be opened if the machine is lost; `mila backup status` says whether there is one.
 
 ## v1.7.16 — a copy of the home that is rehearsed; one memory on several devices; incoming messages that do not get stuck
 
