@@ -116,7 +116,15 @@ for rx, name in SECRETS:
         why.append("в тексте %s — секреты в чат не пишем, хозяину: «перевыпустить»" % name)
 # 13–19 digits in a row (spaces or dashes allowed) that pass the Luhn check → a card number. To a group — blocked, rewrite
 # without it; to the owner or a private chat — sent, with the number masked as ****1234 (updatedInput). A phone with «+» is not a card.
-_PAN = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?![\d])")
+# Card numbers in a text. The same block, letter for letter, lives in send-guard.py, bot_send.py, day_board.py and collect.py
+# (each of them runs alone, without the others): change all four together, tests/test_card_spans.py checks they are equal.
+_PAN = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?!\d)")
+_CARD_KINDS = ((4, 4, 4, 4, 3), (19,), (4, 4, 4, 4), (16,), (4, 6, 5), (15,))   # how a card is written, digits per group
+_NOT_CARD = (r"\d{1,3}(?: \d{3})+",                                              # 1 000 000: sums in groups of three
+             r"(?<!\d[ -])(?:\d{4,9}000[ -]\d{4,9}000|\d{2,9}000-\d{2,9}000)(?![ -]?\d)",   # 1000000-7500000, no digits next to it
+             r"(?:19|20)\d\d-\d\d-\d\d", r"\d\d-\d\d-(?:19|20)\d\d")             # dates
+
+
 def _luhn(d):
     t = 0
     for i, ch in enumerate(reversed(d)):
@@ -125,27 +133,62 @@ def _luhn(d):
             x = x * 2 - 9 if x > 4 else x * 2
         t += x
     return t % 10 == 0
-def _cards(t):
-    """[(начало, конец, цифры)] — окно групп цифр 13–19, Луна; сумма после номера («… 1234 100 USD») не мешает."""
+
+
+def _card_spans(t, allow=()):
+    """[(start, end, digits)] of card numbers: 13–19 digits, spaces or dashes between groups allowed, Luhn; never starts with 0, 1, 7
+    or 20 (years, hours, orders). allow — the owner's own numbers: they, sums and dates are cut out before the search, or next to other
+    digits they add up to a card by chance. A known kind of card is taken first and whole; a run of digits is never longer than 19."""
+    t = str(t or "")
+    k = re.sub(r"(?<=\d)[\u00a0\u2007\u2009\u202f](?=\d)", " ", t)                # same length: positions match the text
+    k = re.sub(r"(?<=\d)[\u2010-\u2014](?=\d)", "-", k)
+    own = sorted({d for d in (re.sub(r"\D", "", str(x)) for x in allow) if 13 <= len(d) <= 19}, key=len, reverse=True)
+    skip = re.compile(r"(?<!\d)(?:%s)(?!\d)" % "|".join(["[ -]?".join(d) for d in own] + list(_NOT_CARD)))
+    card = lambda d: 13 <= len(d) <= 19 and d[0] not in "017" and d[:2] != "20" and len(set(d)) > 1 and _luhn(d)
     out = []
-    for m in _PAN.finditer(t):
-        txt = m.group(); parts = [g.span() for g in re.finditer(r"\d+", txt)]; i = 0
-        while i < len(parts):
-            cand = []
-            for j in range(len(parts) - 1, i - 1, -1):
-                d = re.sub(r"\D", "", txt[parts[i][0]:parts[j][1]])
-                if 13 <= len(d) <= 19 and len(set(d)) > 1 and _luhn(d) and d not in _card_allow:
-                    cand.append((j, d))
-            hit = next((c for c in cand if len(c[1]) == 16), cand[0] if cand else None)   # 16 digits is the usual card length; otherwise the longest window
-            if not hit:
-                i += 1; continue
-            out.append((m.start() + parts[i][0], m.start() + parts[hit[0]][1], hit[1])); i = hit[0] + 1
+
+    def piece(a, b):
+        for m in _PAN.finditer(k[a:b]):
+            g = [(a + m.start() + x.start(), a + m.start() + x.end()) for x in re.finditer(r"\d+", m.group())]
+            c = [k[x:y] for x, y in g]
+            size = [len(x) for x in c]
+
+            def known(n):
+                for kind in _CARD_KINDS:
+                    if tuple(size[n:n + len(kind)]) == kind and card("".join(c[n:n + len(kind)])):
+                        return n + len(kind) - 1, "".join(c[n:n + len(kind)])
+            sure = [known(n) for n in range(len(g))]
+            i = 0
+            while i < len(g):
+                hit = sure[i]
+                if not hit:
+                    cand, d, j = [], "", i
+                    while j < len(g) and not sure[j]:
+                        d += c[j]
+                        if len(d) > 19:
+                            break
+                        if card(d):
+                            cand.insert(0, (j, d))
+                        j += 1
+                    hit = next((x for x in cand if len(x[1]) == 16), cand[0] if cand else None)   # 16 digits is the usual length
+                if not hit:
+                    i += 1; continue
+                out.append((g[i][0], g[hit[0]][1], hit[1])); i = hit[0] + 1
+    at = 0
+    for m in skip.finditer(k):
+        piece(at, m.start()); at = m.end()
+    piece(at, len(t))
     return out
-def mask_cards(t):
-    for a, b, d in reversed(_cards(t)):
+
+
+def _mask_spans(t, spans):
+    for a, b, d in reversed(spans):
         t = t[:a] + "****" + d[-4:] + t[b:]
     return t
-_card_hits = _cards(text)
+# end of the card block
+def mask_cards(t):
+    return _mask_spans(str(t or ""), _card_spans(t, _card_allow))
+_card_hits = _card_spans(text, _card_allow)
 if _card_hits and WIDGET:
     why.append("в виджете номер банковской карты — виджет не отправляю; номер показываю только обычным сообщением хозяину, с маской")
 elif _card_hits and (chat_id.startswith("-") or TOPIC):

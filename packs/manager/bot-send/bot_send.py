@@ -22,7 +22,13 @@ RETRY_MAX = 3              # 429 одному человеку — не боль
 PAUSE_AUTO = 3600          # c (Качество, закон 3): пауза Telegram дольше часа — остаток только по новому ✅ владельца
 RETRY_CAP = 60             # и не дольше минуты ожидания за раз
 # номер карты (13–19 цифр, Луна) наружу не уходит — маска ****1234
-_PAN = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?![\d])")
+# Card numbers in a text. The same block, letter for letter, lives in send-guard.py, bot_send.py, day_board.py and collect.py
+# (each of them runs alone, without the others): change all four together, tests/test_card_spans.py checks they are equal.
+_PAN = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?!\d)")
+_CARD_KINDS = ((4, 4, 4, 4, 3), (19,), (4, 4, 4, 4), (16,), (4, 6, 5), (15,))   # how a card is written, digits per group
+_NOT_CARD = (r"\d{1,3}(?: \d{3})+",                                              # 1 000 000: sums in groups of three
+             r"(?<!\d[ -])(?:\d{4,9}000[ -]\d{4,9}000|\d{2,9}000-\d{2,9}000)(?![ -]?\d)",   # 1000000-7500000, no digits next to it
+             r"(?:19|20)\d\d-\d\d-\d\d", r"\d\d-\d\d-(?:19|20)\d\d")             # dates
 
 
 def _luhn(d):
@@ -35,26 +41,63 @@ def _luhn(d):
     return t % 10 == 0
 
 
+def _card_spans(t, allow=()):
+    """[(start, end, digits)] of card numbers: 13–19 digits, spaces or dashes between groups allowed, Luhn; never starts with 0, 1, 7
+    or 20 (years, hours, orders). allow — the owner's own numbers: they, sums and dates are cut out before the search, or next to other
+    digits they add up to a card by chance. A known kind of card is taken first and whole; a run of digits is never longer than 19."""
+    t = str(t or "")
+    k = re.sub(r"(?<=\d)[\u00a0\u2007\u2009\u202f](?=\d)", " ", t)                # same length: positions match the text
+    k = re.sub(r"(?<=\d)[\u2010-\u2014](?=\d)", "-", k)
+    own = sorted({d for d in (re.sub(r"\D", "", str(x)) for x in allow) if 13 <= len(d) <= 19}, key=len, reverse=True)
+    skip = re.compile(r"(?<!\d)(?:%s)(?!\d)" % "|".join(["[ -]?".join(d) for d in own] + list(_NOT_CARD)))
+    card = lambda d: 13 <= len(d) <= 19 and d[0] not in "017" and d[:2] != "20" and len(set(d)) > 1 and _luhn(d)
+    out = []
+
+    def piece(a, b):
+        for m in _PAN.finditer(k[a:b]):
+            g = [(a + m.start() + x.start(), a + m.start() + x.end()) for x in re.finditer(r"\d+", m.group())]
+            c = [k[x:y] for x, y in g]
+            size = [len(x) for x in c]
+
+            def known(n):
+                for kind in _CARD_KINDS:
+                    if tuple(size[n:n + len(kind)]) == kind and card("".join(c[n:n + len(kind)])):
+                        return n + len(kind) - 1, "".join(c[n:n + len(kind)])
+            sure = [known(n) for n in range(len(g))]
+            i = 0
+            while i < len(g):
+                hit = sure[i]
+                if not hit:
+                    cand, d, j = [], "", i
+                    while j < len(g) and not sure[j]:
+                        d += c[j]
+                        if len(d) > 19:
+                            break
+                        if card(d):
+                            cand.insert(0, (j, d))
+                        j += 1
+                    hit = next((x for x in cand if len(x[1]) == 16), cand[0] if cand else None)   # 16 digits is the usual length
+                if not hit:
+                    i += 1; continue
+                out.append((g[i][0], g[hit[0]][1], hit[1])); i = hit[0] + 1
+    at = 0
+    for m in skip.finditer(k):
+        piece(at, m.start()); at = m.end()
+    piece(at, len(t))
+    return out
+
+
+def _mask_spans(t, spans):
+    for a, b, d in reversed(spans):
+        t = t[:a] + "****" + d[-4:] + t[b:]
+    return t
+# end of the card block
+
+
 def mask_cards(text, allow=None):
-    """Номер карты (13–19 цифр подряд, пробелы/дефисы между группами, Луна) → ****1234. Внутри длинной цепочки групп ищем
-    окно, которое проходит Луну («карта <номер> 100 USD» — сумма после номера не мешает)."""
-    allow = {re.sub(r"\D", "", str(x)) for x in (allow if allow is not None else os.environ.get("CARD_ALLOW", "").split(",")) if str(x).strip()}
-
-    def rep(m):
-        txt = m.group(); parts = [g.span() for g in re.finditer(r"\d+", txt)]; out, pos, i = [], 0, 0
-        while i < len(parts):
-            cand = []
-            for j in range(len(parts) - 1, i - 1, -1):
-                d = re.sub(r"\D", "", txt[parts[i][0]:parts[j][1]])
-                if 13 <= len(d) <= 19 and len(set(d)) > 1 and _luhn(d) and d not in allow:
-                    cand.append((j, d))
-            hit = next((c for c in cand if len(c[1]) == 16), cand[0] if cand else None)   # 16 цифр — самый частый номер; иначе самое длинное окно
-            if not hit:
-                i += 1; continue
-            out.append(txt[pos:parts[i][0]] + "****" + hit[1][-4:]); pos = parts[hit[0]][1]; i = hit[0] + 1
-        return "".join(out) + txt[pos:]
-    return _PAN.sub(rep, str(text or ""))
-
+    """Номер карты (13–19 цифр подряд, пробелы/дефисы между группами, Луна) → ****1234; свои номера (CARD_ALLOW), суммы и даты — как есть."""
+    text = str(text or "")
+    return _mask_spans(text, _card_spans(text, allow if allow is not None else os.environ.get("CARD_ALLOW", "").split(",")))
 
 
 def _delivery():

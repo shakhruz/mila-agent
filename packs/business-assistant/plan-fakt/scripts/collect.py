@@ -15,9 +15,17 @@ MARK = {"done": "🟢", "now": "🟡", "queue": "⚪", "wait": "🟡", "dropped"
 
 # Личные данные на слайд не попадают: WEEK.md и MONEY.md — свободный текст. Как пульт дня (pult-dnya):
 # карта → ****1234 (окно 13–19 цифр с Луной), телефон в форме телефона → ⟦тел⟧, почта → ⟦почта⟧.
-CARD_RE = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?!\d)")
 PHONE_RE = re.compile(r"(?<![\w(])(?:\+|\()?\d[\d ()\-]{7,}\d(?!\w)")
 MAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+# Card numbers in a text. The same block, letter for letter, lives in send-guard.py, bot_send.py, day_board.py and collect.py
+# (each of them runs alone, without the others): change all four together, tests/test_card_spans.py checks they are equal.
+_PAN = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?!\d)")
+_CARD_KINDS = ((4, 4, 4, 4, 3), (19,), (4, 4, 4, 4), (16,), (4, 6, 5), (15,))   # how a card is written, digits per group
+_NOT_CARD = (r"\d{1,3}(?: \d{3})+",                                              # 1 000 000: sums in groups of three
+             r"(?<!\d[ -])(?:\d{4,9}000[ -]\d{4,9}000|\d{2,9}000-\d{2,9}000)(?![ -]?\d)",   # 1000000-7500000, no digits next to it
+             r"(?:19|20)\d\d-\d\d-\d\d", r"\d\d-\d\d-(?:19|20)\d\d")             # dates
 
 
 def _luhn(d):
@@ -25,10 +33,62 @@ def _luhn(d):
     for i, ch in enumerate(reversed(d)):
         x = int(ch)
         if i % 2:
-            x *= 2
-            if x > 9: x -= 9
+            x = x * 2 - 9 if x > 4 else x * 2
         t += x
     return t % 10 == 0
+
+
+def _card_spans(t, allow=()):
+    """[(start, end, digits)] of card numbers: 13–19 digits, spaces or dashes between groups allowed, Luhn; never starts with 0, 1, 7
+    or 20 (years, hours, orders). allow — the owner's own numbers: they, sums and dates are cut out before the search, or next to other
+    digits they add up to a card by chance. A known kind of card is taken first and whole; a run of digits is never longer than 19."""
+    t = str(t or "")
+    k = re.sub(r"(?<=\d)[\u00a0\u2007\u2009\u202f](?=\d)", " ", t)                # same length: positions match the text
+    k = re.sub(r"(?<=\d)[\u2010-\u2014](?=\d)", "-", k)
+    own = sorted({d for d in (re.sub(r"\D", "", str(x)) for x in allow) if 13 <= len(d) <= 19}, key=len, reverse=True)
+    skip = re.compile(r"(?<!\d)(?:%s)(?!\d)" % "|".join(["[ -]?".join(d) for d in own] + list(_NOT_CARD)))
+    card = lambda d: 13 <= len(d) <= 19 and d[0] not in "017" and d[:2] != "20" and len(set(d)) > 1 and _luhn(d)
+    out = []
+
+    def piece(a, b):
+        for m in _PAN.finditer(k[a:b]):
+            g = [(a + m.start() + x.start(), a + m.start() + x.end()) for x in re.finditer(r"\d+", m.group())]
+            c = [k[x:y] for x, y in g]
+            size = [len(x) for x in c]
+
+            def known(n):
+                for kind in _CARD_KINDS:
+                    if tuple(size[n:n + len(kind)]) == kind and card("".join(c[n:n + len(kind)])):
+                        return n + len(kind) - 1, "".join(c[n:n + len(kind)])
+            sure = [known(n) for n in range(len(g))]
+            i = 0
+            while i < len(g):
+                hit = sure[i]
+                if not hit:
+                    cand, d, j = [], "", i
+                    while j < len(g) and not sure[j]:
+                        d += c[j]
+                        if len(d) > 19:
+                            break
+                        if card(d):
+                            cand.insert(0, (j, d))
+                        j += 1
+                    hit = next((x for x in cand if len(x[1]) == 16), cand[0] if cand else None)   # 16 digits is the usual length
+                if not hit:
+                    i += 1; continue
+                out.append((g[i][0], g[hit[0]][1], hit[1])); i = hit[0] + 1
+    at = 0
+    for m in skip.finditer(k):
+        piece(at, m.start()); at = m.end()
+    piece(at, len(t))
+    return out
+
+
+def _mask_spans(t, spans):
+    for a, b, d in reversed(spans):
+        t = t[:a] + "****" + d[-4:] + t[b:]
+    return t
+# end of the card block
 
 
 def _is_phone(m, s):
@@ -46,15 +106,7 @@ def _is_phone(m, s):
 
 def mask(s):
     s = str(s or "")
-    def card(m):
-        txt = m.group(0); digs = [(g.start(), g.end()) for g in re.finditer(r"\d+", txt)]
-        for i in range(len(digs)):
-            for j in range(len(digs) - 1, i - 1, -1):
-                d = re.sub(r"\D", "", txt[digs[i][0]:digs[j][1]])
-                if 13 <= len(d) <= 19 and len(set(d)) > 1 and _luhn(d):
-                    return txt[:digs[i][0]] + "****" + d[-4:] + txt[digs[j][1]:]
-        return txt
-    s = CARD_RE.sub(card, s)
+    s = _mask_spans(s, _card_spans(s))
     s = MAIL_RE.sub("⟦почта⟧", s)
     return PHONE_RE.sub(lambda m: "⟦тел⟧" if _is_phone(m, s) else m.group(0), s)
 
