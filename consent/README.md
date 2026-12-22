@@ -2,14 +2,18 @@
 
 **EN.** An outside action (publishing through Zernio, uploading to someone's Drive, sending mail) runs only after the owner said
 «yes» in Telegram to that exact action. Cloud Milas have no terminal, so the usual «yes» in Claude Code is out of reach.
-A hook alone is not enough: if the session holds the service key, it can repeat the call with curl. So the keys live only with
-this proxy, run as a separate OS user (`mila-io`); the session asks, the proxy draws the card, and executes only with a fresh,
-single-use consent for the hash of the exact payload.
+A hook alone is not enough: if the session holds the service key, it can repeat the call with curl. So the keys of its
+categories live only with this proxy, run as a separate OS user (`mila-io`) — today that is the publishing key; Mila's scripts
+ask, the proxy draws the card, and executes only with a fresh, single-use consent for the hash of the exact payload, or, for paid
+generations, within a standing permission the owner opened (up to 7 days and $10 a day). Not a full lock yet (#9): the key keeper
+still lets the session call Telegram `sendMessage` directly, and the image-generation key is within the session's reach.
 
 **RU.** Внешнее действие (публикация через Zernio, загрузка в чужой Drive, письмо) выполняется только после «да» владельца в
 Telegram на ЭТО действие. У облачных Мил терминала нет. Одного хука мало: если ключ сервиса у сессии, она повторит вызов curl'ом.
-Поэтому ключи — только у прокси под отдельным пользователем `mila-io`; сессия просит, прокси рисует карточку и исполняет только
-при свежем одноразовом согласии на hash именно этого payload.
+Поэтому ключи его категорий — только у прокси под отдельным пользователем `mila-io` (сегодня это ключ публикации); скрипты Милы
+просят, прокси рисует карточку и исполняет только при свежем одноразовом согласии на hash именно этого payload, а для платных
+генераций — в пределах постоянного разрешения владельца (до 7 дней и до $10 в день). Полного замка пока нет (#9): хранитель ключей
+ещё пропускает вызов Telegram `sendMessage` из сессии, и ключ генерации картинок у сессии под рукой.
 
 ## Flow · Как идёт
 1. `consent_client.py publish_zernio < payload.json` → `asked`: the owner gets a card (targets in full, text length, the whole text — a long one in parts right before the card,
