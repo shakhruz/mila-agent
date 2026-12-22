@@ -38,7 +38,7 @@ When a team grows, everything still runs through the leader: questions, approval
 
 - **Co-owners.** A business can have several owners; an approval card goes to all of them, and the first to press decides.
 - **The team in a group chat.** The leader lets people in by their Telegram id; the group's mode is set per chat — Mila runs the chat, answers when mentioned, or only observes. In a group, a stranger gets at most a short answer from a separate lane without tools; in the bot's DMs, strangers are not answered yet.
-- **Approvals on the exact text.** Anything that goes out in your name or costs money waits for a one-tap "yes" on that exact text; every step is in the consent journal.
+- **Approvals on the exact text.** Before a broadcast or a paid generation, Mila asks for your one-tap "yes" on that exact text. Today this is a skill rule, not a code lock (#9). Ordinary replies in chats you connected go out without asking.
 - **A ledger of promises.** Every task and promise is written down with its evidence; "done" only with proof.
 - **A day board for the leader.** The morning plan, who is waiting for whom, and the evening summary — in the leader's private chat.
 - **A copy that rehearses its own restore.** Every night `mila backup` archives what cannot be recovered; on Sundays the copy is really restored into a temporary home, other nights get a light check. `mila doctor` says in one line when the last full rehearsal passed. The key to masked personal data is copied separately, never next to the archive.
