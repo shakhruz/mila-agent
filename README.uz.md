@@ -38,7 +38,7 @@ Jamoa ösganda hamma narsa baribir rahbar orqali ötadi: savollar, kelişuvlar, 
 
 - **Hammuassislar.** Biznesning bir neçta egasi bölişi mumkin; kelişuv kartoçkasi hammasiga boradi, birinçi bosgan hal qiladi.
 - **Guruh çatidagi jamoa.** Rahbar odamlarni Telegram id böyiça qöşadi; rejim har bir çat uçun belgilanadi — Mila çatni olib boradi, eslatilganda javob beradi yoki faqat kuzatadi. Guruhdagi begonaga — köpi bilan asboblarsiz alohida yölakdan qisqa javob; bot şaxsiy çatida begonalarga hozirça javob berilmaydi.
-- **Aniq matnga kelişuv.** Ommaviy xabar yoki pullik generatsiyadan oldin Mila aynan şu matnga bitta «ha» bosişni söraydi. Hozirça bu könikma qoidasi, koddagi qulf emas (#9). Siz ulagan çatlardagi oddiy javoblar sörovsiz ketadi.
+- **Aniq matnga kelişuv.** Ommaviy xabar yoki pullik generatsiyadan oldin Mila aynan şu matnga bitta «ha» bosişni söraydi. Kompyuterga örnatilganda bu könikma qoidasi. Mila Agent konteynerida kartani alohida jarayon çizadi: u faqat sizning bosişingizni qabul qiladi va jurnal yuritadi. Töliq kod qulfi hozirça ikkalasida ham yöq (#9). Siz ulagan çatlardagi oddiy javoblar sörovsiz ketadi.
 - **Va’dalar jurnali.** Har bir vazifa va va’da dalili bilan yoziladi; «bajarildi» — faqat isbot bilan.
 - **Rahbarning kun pulti.** Ertalabki reja, kim kimni kutyapti, keçki yakun — rahbarning şaxsiy çatida.
 - **Tiklaşni özi maşq qiladigan nusxa.** Har keça `mila backup` boşqa yöl bilan tiklab bölmaydigan narsalarni saqlaydi; yakşanba kunlari nusxa vaqtinçalik uyga haqiqatan yoyiladi, boşqa keçalari — yengil tekşiruv. `mila doctor` oxirgi töliq maşq qaçon ötganini bir qatorda aytadi. Yaşirilgan şaxsiy ma’lumotlar kaliti alohida nusxalanadi, heç qaçon arxiv yonida emas.
