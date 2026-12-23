@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The card block in send-guard.py, bot_send.py, day_board.py and collect.py: the same text in all four; a foreign card in random
+"""The card block in send-guard.py, hod-stream.py, bot_send.py, day_board.py and collect.py: the same text in all five; a foreign card in random
 surroundings is always masked, the owner's own number and ordinary sums, years, hours, dates and phones are left alone; a long run of
 digits does not hold the process. Numbers are made up during the test. Usage: python3 -I tests/test_card_spans.py [seed]"""
 import os, random, re, sys, time
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ["templates/home/.claude/hooks/send-guard.py", "packs/manager/bot-send/bot_send.py", "skills/pult-dnya/scripts/day_board.py",
+FILES = ["templates/home/.claude/hooks/send-guard.py", "templates/home/.claude/hooks/hod-stream.py", "packs/manager/bot-send/bot_send.py", "skills/pult-dnya/scripts/day_board.py",
          "packs/business-assistant/plan-fakt/scripts/collect.py"]
 ok = n = 0
 def chk(name, c, x=""):
@@ -15,7 +15,7 @@ def block(p):
     s = open(os.path.join(R, p), encoding="utf-8").read(); a, b = "# Card numbers in a text.", "# end of the card block\n"
     return s[s.index(a):s.index(b) + len(b)] if s.count(a) == 1 and s.count(b) == 1 else p
 B = [block(p) for p in FILES]
-chk("the block is the same in all four files", len(set(B)) == 1 and len(B[0]) > 3000, [len(b) for b in B])
+chk("the block is the same in all five files", len(set(B)) == 1 and len(B[0]) > 3000, [len(b) for b in B])
 for p in FILES:
     s = open(os.path.join(R, p), encoding="utf-8").read(); chk("no older search left in " + p, "range(len(parts) - 1" not in s and "range(len(digs) - 1" not in s)
 exec(B[0])

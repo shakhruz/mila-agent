@@ -115,15 +115,14 @@ def L(key, **kw):
 
 # ── masking ─────────────────────────────────────────────────────────────────
 # Same coverage as the send guard (keys, tokens) and the personal-data vault (card, phone, e-mail, PINFL): the patterns are copied
-# from templates/home/.claude/hooks/send-guard.py (SECRETS, card by Luhn) and skills/pd-vault/pd_vault.py (PAT), because a hook is a
+# from templates/home/.claude/hooks/send-guard.py (SECRETS, the card block) and skills/pd-vault/pd_vault.py (PAT), because a hook is a
 # single installed file and cannot import a skill. Plus what those two do not see in a step text: a password in a URL, a JWT, a PEM block.
 DOTS = "•••"
-_LUHN_RX = re.compile(r"(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)|(?<![\d+])(?:\d[ -]?){12,}\d(?!\d)")
 _PHONE_RX = [
     re.compile(r"(?<![\w+])(?:\+?998[ -]?\(?\d{2}\)?|\+\d{1,3}[ -]?\(?\d{2,4}\)?|\b8[ -]?\(?\d{3}\)?)[ -]?\d{2,3}[ -]?\d{2}[ -]?\d{2,3}(?!\d)"),
     re.compile(r"(?<![\w+])\(?(?:20|33|50|55|6[1-9]|7[0-9]|88|9[0-9])\)?[ -]\d{3}[ -]?\d{2}[ -]?\d{2}(?!\d)"),
 ]
-_PHONE_CTX = re.compile(r"(?i)(?:тел|номер|phone|tel|nomer|raqam|звон|позвон|whats\s?app|ватсап|вотсап|aloqa\s+uchun|qo['ʻ’]ng['ʻ’]iroq)\w*"
+_PHONE_CTX = re.compile(r"(?i)(?:тел|номер|phone|tel|nomer|raqam|звон|позвон|whats\s?app|ватсап|вотсап|aloqa\s+uchun|qo['ʻ’]ng['ʻ’]iroq)\w{0,30}"
                         r"(?:[ \t]+[^\W\d]+){0,3}?[:.]?[ \t]*(?P<v>\d{9})(?!\d)")
 _MASKS = [
     re.compile(r"-----BEGIN [A-Z0-9 ]+-----[\s\S]*?(?:-----END [A-Z0-9 ]+-----|$)"),     # PEM blocks (keys, certificates)
@@ -139,9 +138,21 @@ _MASKS = [
     re.compile(r"[A-Za-z0-9+/]{40,}={0,2}"),                                           # long base64
     re.compile(r"\b[A-Za-z0-9_-]{36,}\b"),                                             # any long opaque string
 ]
-_URLCRED = re.compile(r"(\b[A-Za-z][A-Za-z0-9+.-]*://[^\s:/@]*:)[^\s@/]+(@)")        # scheme://user:password@host
-_ASSIGN = re.compile(r"(?i)(\b[\w.-]*(?:KEY|TOKEN|PASS|PWD|SECRET|CRED|AUTH|PRIVATE|DSN)[\w.-]*\s*[=:]\s*)(?:\"[^\"]*\"|'[^']*'|\S+)")
+_URLCRED = re.compile(r"([A-Za-z0-9+.-]://[^\s:/@]*:)[^\s@/]+(@)")        # scheme://user:password@host
+_NAME = re.compile(r"(?<![\w.-])[\w.-]+\s*[=:]\s*")                                    # name= or name: — each name is read once, a long line does not hold the hook
+_NAME_SECRET = re.compile(r"(?i)KEY|TOKEN|PASS|PWD|SECRET|CRED|AUTH|PRIVATE|DSN")
+_VALUE = re.compile(r"\"[^\"]*\"|'[^']*'|\S+")
 _PATH = re.compile(r"(?:~|/)[\w.\-@+]*(?:/[\w.\-@+]+){2,}")
+
+
+# This file is the fifth copy of the block below: change it with the other four (tests/test_card_spans.py compares all five).
+# Card numbers in a text. The same block, letter for letter, lives in send-guard.py, bot_send.py, day_board.py and collect.py
+# (each of them runs alone, without the others): change all four together, tests/test_card_spans.py checks they are equal.
+_PAN = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?!\d)")
+_CARD_KINDS = ((4, 4, 4, 4, 3), (19,), (4, 4, 4, 4), (16,), (4, 6, 5), (15,))   # how a card is written, digits per group
+_NOT_CARD = (r"\d{1,3}(?: \d{3})+",                                              # 1 000 000: sums in groups of three
+             r"(?<!\d[ -])(?:\d{4,9}000[ -]\d{4,9}000|\d{2,9}000-\d{2,9}000)(?![ -]?\d)",   # 1000000-7500000, no digits next to it
+             r"(?:19|20)\d\d-\d\d-\d\d", r"\d\d-\d\d-(?:19|20)\d\d")             # dates
 
 
 def _luhn(d):
@@ -154,18 +165,81 @@ def _luhn(d):
     return t % 10 == 0
 
 
-def _card(m):
-    d = re.sub(r"\D", "", m.group(0))
-    return DOTS if 13 <= len(d) <= 19 and len(set(d)) > 1 and _luhn(d) else m.group(0)
+def _card_spans(t, allow=()):
+    """[(start, end, digits)] of card numbers: 13–19 digits, spaces or dashes between groups allowed, Luhn; never starts with 0, 1, 7
+    or 20 (years, hours, orders). allow — the owner's own numbers: they, sums and dates are cut out before the search, or next to other
+    digits they add up to a card by chance. A known kind of card is taken first and whole; a run of digits is never longer than 19."""
+    t = str(t or "")
+    k = re.sub(r"(?<=\d)[\u00a0\u2007\u2009\u202f](?=\d)", " ", t)                # same length: positions match the text
+    k = re.sub(r"(?<=\d)[\u2010-\u2014](?=\d)", "-", k)
+    own = sorted({d for d in (re.sub(r"\D", "", str(x)) for x in allow) if 13 <= len(d) <= 19}, key=len, reverse=True)
+    skip = re.compile(r"(?<!\d)(?:%s)(?!\d)" % "|".join(["[ -]?".join(d) for d in own] + list(_NOT_CARD)))
+    card = lambda d: 13 <= len(d) <= 19 and d[0] not in "017" and d[:2] != "20" and len(set(d)) > 1 and _luhn(d)
+    out = []
+
+    def piece(a, b):
+        for m in _PAN.finditer(k[a:b]):
+            g = [(a + m.start() + x.start(), a + m.start() + x.end()) for x in re.finditer(r"\d+", m.group())]
+            c = [k[x:y] for x, y in g]
+            size = [len(x) for x in c]
+
+            def known(n):
+                for kind in _CARD_KINDS:
+                    if tuple(size[n:n + len(kind)]) == kind and card("".join(c[n:n + len(kind)])):
+                        return n + len(kind) - 1, "".join(c[n:n + len(kind)])
+            sure = [known(n) for n in range(len(g))]
+            i = 0
+            while i < len(g):
+                hit = sure[i]
+                if not hit:
+                    cand, d, j = [], "", i
+                    while j < len(g) and not sure[j]:
+                        d += c[j]
+                        if len(d) > 19:
+                            break
+                        if card(d):
+                            cand.insert(0, (j, d))
+                        j += 1
+                    hit = next((x for x in cand if len(x[1]) == 16), cand[0] if cand else None)   # 16 digits is the usual length
+                if not hit:
+                    i += 1; continue
+                out.append((g[i][0], g[hit[0]][1], hit[1])); i = hit[0] + 1
+    at = 0
+    for m in skip.finditer(k):
+        piece(at, m.start()); at = m.end()
+    piece(at, len(t))
+    return out
+
+
+def _mask_spans(t, spans):
+    for a, b, d in reversed(spans):
+        t = t[:a] + "****" + d[-4:] + t[b:]
+    return t
+# end of the card block
+
+
+def _assign(s):
+    """the value after a secret name (API_KEY=…, password: …) becomes dots, the name stays."""
+    out, at, pos = [], 0, 0
+    while True:
+        m = _NAME.search(s, pos)
+        if not m:
+            return "".join(out) + s[at:]
+        pos = m.end()
+        v = _VALUE.match(s, pos) if _NAME_SECRET.search(m.group(0)) else None
+        if v:
+            out += [s[at:pos], DOTS]
+            at = pos = v.end()
 
 
 def mask(s):
     s = str(s)
     s = _URLCRED.sub(lambda m: m.group(1) + DOTS + m.group(2), s)
-    s = _ASSIGN.sub(lambda m: m.group(1) + DOTS, s)
+    s = _assign(s)
     for rx in _MASKS[:7]:
         s = rx.sub(DOTS, s)
-    s = _LUHN_RX.sub(_card, s)
+    for a, b, _ in reversed(_card_spans(s)):
+        s = s[:a] + DOTS + s[b:]
     for rx in _MASKS[7:]:
         s = rx.sub(DOTS, s)
     s = _PHONE_CTX.sub(lambda m: m.group(0)[:m.start("v") - m.start(0)] + DOTS, s)

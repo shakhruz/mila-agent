@@ -277,6 +277,13 @@ PEM = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----
 chk("mask: a PEM block, whole", "MIIEvQ" not in masked("key " + PEM + " done") and "BEGIN" not in masked(PEM))
 CARD = "4111 1111 " + "1111 1111"
 chk("mask: a card number (Luhn), spaced or solid", "4111" not in masked("card " + CARD) and "4111" not in masked("card " + CARD.replace(" ", "")))
+chk("mask: a card right after another number", all("1111 1111" not in masked(b + CARD + a) for b, a in (("100 ", ""), ("50 000 ", " 12 28"), ("2026 ", " 100 USD"))), masked("100 " + CARD))
+PRICES = ["1000000-7500000 sum", "1 000 000 - 7 500 000", "814 389 000 / 877 694 500", "2026-12-23 2026-12-24 10:30", "2023 2024 2025 2026", "1 500 000 2 500 000 3 500 000"]
+chk("mask: prices, ranges and dates stay", all(masked(x) == x for x in PRICES), [masked(x) for x in PRICES if masked(x) != x])
+chk("mask: every name=value in a line, quotes and all", masked("a=API_" + "KEY=" + PW + " b=1 PASS" + "WORD='two words' x TO" + "KEN: " + PW) == "a=API_" + "KEY=••• b=1 PASS" + "WORD=••• x TO" + "KEN: •••", masked("a=API_" + "KEY=" + PW + " b=1 PASS" + "WORD='two words' x TO" + "KEN: " + PW))
+chk("mask: an empty value at the end of a line breaks nothing", masked("set API_" + "KEY=") == "set API_" + "KEY=" and masked("x: 1, y = 2") == "x: 1, y = 2")
+_t0 = time.time(); [mod.one(x * (12000 // len(x)), 150) for x in ("a-", "a.", "KE" + "Y", "тел", "4111 ", "sk-", "/a", "a://b:")]; _t0 = time.time() - _t0
+chk("mask: eight lines of 12 000 characters in under 6 s (one of them held the hook for ten)", _t0 < 6, round(_t0, 1))
 chk("mask: a number that is not a card (fails Luhn) stays", "1234 5678 9012 3456" in masked("order 1234 5678 9012 3456"))
 PH = "+998 90 " + "000 00 01"
 chk("mask: a phone number", "000 00 01" not in masked("call " + PH) and "000 00 01" not in masked("call 90 000 00 01"))
