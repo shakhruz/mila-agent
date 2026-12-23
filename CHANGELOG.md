@@ -1,6 +1,6 @@
 # CHANGELOG · Mila
 
-## v1.7.18 — a rollback that undoes the whole update; card numbers masked exactly; no drafts in groups; a release that checks itself
+## v1.7.18 — a rollback that also disconnects the guards an update connected; card numbers masked more exactly; the model's drafts kept out of groups; a release that checks itself
 
 - Конституция v2.3: добавлены законы 11–13, утверждённые владельцем 19.11.2026. Карта — не территория; смысл сообщения — в ответе на него; не работает — делаю иначе. Прежние десять законов не менялись, английский перевод дополнен.
 - Откат обновления убирает и подключения новых сторожей, а не только их файлы. Раньше после отката с 1.7.17 в настройках оставался сторож расписания без файла, и задачи по расписанию нельзя было создать вовсе. Свои хуки хозяина откат не трогает. Сторожа, которых подключило само обновление, откат отключает, даже если файл у вас уже был: поток хода работы после отката больше не включён сам собой. Обязательные сторожа безопасности (`send-guard`, `secret-guard`, `pd-mask`) откат оставляет подключёнными намеренно, пока их файл на месте: это не сбой, откат не ослабляет защиту.
@@ -13,16 +13,16 @@
 <details><summary>In Russian (read by the updater of installed Milas)</summary>
 
 **Для хозяина**
-- Откат обновления теперь возвращает всё как было: вместе с файлами отключаются и подключённые обновлением сторожа. Раньше после отката можно было остаться без задач по расписанию.
-- Номера чужих карт я закрываю точнее: карта рядом с телефоном или суммой больше не проскакивает, а цены, даты и телефоны в моих сообщениях остаются как есть.
-- В группе посторонний человек больше не увидит мой черновик: уходит только готовый ответ, а если его нет, я говорю, что передала вопрос.
+- Откат обновления отключает и сторожей, которых оно подключило, а не только возвращает файлы. Сторожа безопасности остаются включёнными. Раньше после отката можно было остаться без задач по расписанию.
+- Номера чужих карт я закрываю точнее: теперь и рядом с телефоном или суммой. Цены, даты и телефоны в моих сообщениях остаются как есть.
+- Если я живу в контейнере Mila Agent: в группе постороннему уходит готовый ответ без моего черновика. Готового нет — говорю, что передала вопрос.
 
 </details>
 
 **For the owner**
-- Rolling back an update now puts things back as they were: the guards the update connected are disconnected along with its files. Before, a rollback could leave you without scheduled jobs.
-- I hide other people's card numbers more exactly: a card next to a phone number or a sum no longer slips through, and prices, dates and phone numbers in my messages stay as they are.
-- In a group, a stranger no longer sees my draft: only the finished answer goes out, and if there is none, I say that I have passed the question on.
+- Rolling back an update now also disconnects the guards it connected, not only restores the files. The security guards stay on. Before, a rollback could leave you without scheduled jobs.
+- I hide other people's card numbers more exactly, now also next to a phone number or a sum. Prices, dates and phone numbers in my messages stay as they are.
+- If I live in the Mila Agent container: in a group, a stranger gets the finished answer without my draft. If there is none, I say that I have passed the question on.
 
 ## v1.7.17 — no required closing lines; Scheduler jobs that no longer fall silent; the personal-data key kept apart; the fleet's send guards for every home
 
