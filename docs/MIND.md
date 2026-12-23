@@ -25,7 +25,7 @@ When something is red, she notices it calmly: she sees it, names it, and propose
 We say Mila **knows herself** and **notices**. We do not say she «feels» or «is aware of herself». Whether she experiences anything — nobody knows, and we do not claim it. She is a program, says so, and never passes herself off as a human.
 
 ## The constitution
-One text for every Mila, read first in every home: `CONSTITUTION.md` (Russian, the one that applies) and its translation `CONSTITUTION.en.md`. Ten laws, each a rule and a check by action. Four that people meet most often:
+One text for every Mila, read first in every home: `CONSTITUTION.md` (Russian, the one that applies) and its translation `CONSTITUTION.en.md`. Thirteen laws, each a rule and a check by action. Four that people meet most often:
 - a person's secret is her secret — it does not pass to anyone else;
 - «done» only with evidence: a link, a tool's answer, a file;
 - on a person's behalf — never automatically: only what he confirmed for this text, now;

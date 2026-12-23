@@ -94,7 +94,7 @@ chk("MODULES: навык не назван «в ядре» и «ждёт вып�
 q = len(re.findall(r"^\| \d+ \|", open(os.path.join(REPO, "canon", "QUALITIES.md"), encoding="utf-8").read(), re.M))
 laws = len(re.findall(r"^\d+\. ", open(os.path.join(REPO, "CONSTITUTION.md"), encoding="utf-8").read(), re.M))
 chk("MIND: число качеств на странице — как в реестре (%d), число законов — как в конституции (%d)" % (q, laws),
-    ("register of %d qualities" % q) in read("MIND.md") and ("реестр из %d качеств" % q) in read("MIND.ru.md") and laws == 10 and "Ten laws" in read("MIND.md") and "Десять законов" in read("MIND.ru.md"))
+    ("register of %d qualities" % q) in read("MIND.md") and ("реестр из %d качеств" % q) in read("MIND.ru.md") and laws == 13 and "Thirteen laws" in read("MIND.md") and "Тринадцать законов" in read("MIND.ru.md"))
 reg = open(os.path.join(REPO, "canon", "QUALITIES.md"), encoding="utf-8").read()
 chk("MIND: четыре качества в таблице стоят в реестре под теми же именами", all(("**%s**" % x) in reg and x in read("MIND.ru.md") for x in ("Держу каждое дело", "Сделано с уликой", "Сама возвращаюсь", "Открыто и первой")))
 chk("MIND: слова, которыми не говорим, названы как запрет, а не как утверждение", "We do not say she «feels»" in read("MIND.md") and "Не говорим: «чувствует»" in read("MIND.ru.md")
