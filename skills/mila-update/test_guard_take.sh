@@ -24,6 +24,17 @@ $U apply --src "$T/rel" --yes "тест: без take" >/dev/null 2>&1
 chk "apply без --take сторожа не трогает" "grep -q 'старый сторож' $G"
 $U apply --src "$T/rel" --yes "тест: с take" --take send-guard.py >/dev/null 2>&1
 chk "apply --take send-guard.py — сторож как в ядре, план совет больше не даёт" "cmp -s $G $T/rel/templates/home/.claude/hooks/send-guard.py && ! $U plan --src $T/rel | grep -q 'Сторож отправки'"
+# тот же сторож, но обновление его уже ставило, а в доме его правили: состояние «ваша правка». --take берёт и такой
+echo "# правка дома" >> "$G"
+f() { python3 -c "import json,sys; d=json.load(open('$T/a.json')); sys.exit(0 if $1 else 1)"; }
+$U apply --src "$T/rel" --yes "тест: правка без take" > "$T/a.json" 2>/dev/null
+chk "«ваша правка» без --take: сторож остаётся местным, список невзятого пуст" "grep -q 'правка дома' $G && f \"'send-guard.py' in d['ostavlen_mestnyj'] and d['ne_vzyato'] == {}\""
+$U apply --src "$T/rel" --yes "тест: правка с take" --take "net-takogo.py, send-guard.py,secret-guard.py,task-open.py" > "$T/a.json" 2>/dev/null
+chk "«ваша правка» с --take (и с пробелом после запятой): сторож как в ядре" "cmp -s $G $T/rel/templates/home/.claude/hooks/send-guard.py && f \"'send-guard.py' in d['obnovleno'] and 'send-guard.py' not in d['ostavlen_mestnyj'] and 'send-guard.py' not in d['kryuchki_mestnye']\""
+chk "невзятое названо с причиной: имени нет в выпуске; файл уже как в выпуске; сторож из папки навыка — не ошибка" "f \"d['ne_vzyato'] == {'net-takogo.py': 'нет в выпуске', 'secret-guard.py': 'уже как в выпуске'}\""
+$U rollback >/dev/null 2>&1
+chk "откат возвращает правку дома: она лежала в бэкапе" "tail -1 $G | grep -q 'правка дома'"
+$U apply --src "$T/rel" --yes "тест: вернуть ядро" --take send-guard.py >/dev/null 2>&1
 C="$MILA_WORK/CONSTITUTION.md"
 python3 - "$CLAUDE_CONFIG_DIR/mila-update/version.json" "$C" <<'PY'
 import json, sys

@@ -5,7 +5,7 @@
   update.py check [--src DIR|--tag v1.1] — есть ли релиз новее; без --tag берёт последний тег репо
   update.py diff  [--src DIR|--tag v1.0] [--json] — что изменится: новое / обновится / ваша правка (не трогаю) / как есть
   update.py apply [--src DIR|--tag v1.0] --yes "<чьё да и где>" [--take a,b] — бэкап → обновление → версия и журнал;
-                                         «отличается» (первая сверка) берётся только по --take, остальное — в mila-update/new/<tag>/
+                                         «отличается» и «ваша правка» берутся только по --take, остальное — в mila-update/new/<tag>/
   update.py rollback                     — вернуть всё, как было до последнего обновления
   update.py install-skill DIR --from "<кто прислал>" [--yes "<да хозяина>"] [--allow-missing] — навык от Милы-администратора, с бэкапом
                                          и журналом; SKILL.md называет scripts/… или др. файлы, которых нет в папке — отказ со списком
@@ -956,8 +956,12 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
     ren = m.get("renamed") or {}
     kept = [r for r in rows if r["name"] in ren and r["cur"] is not None and r["state"] in ("ваша правка", "отличается")]
     for r in kept: r["state"] = "обновится"
-    todo = [r for r in rows if r["state"] in ("новое", "обновится") or (r["state"] == "отличается" and r["name"] in take)]
+    todo = [r for r in rows if r["state"] in ("новое", "обновится") or (r["state"] in ("ваша правка", "отличается") and r["name"] in take)]
     side = [r for r in rows if r["state"] in ("ваша правка", "отличается") and r not in todo]
+    # названное в --take и не взятое: молчать нельзя — человек решит, что сторож заменён
+    by_name = {r["name"]: r["state"] for r in rows}; keys = {k for x in release_guards(src) for k in (os.path.basename(x["file"]), x["key"])}
+    not_taken = {n: "уже как в выпуске" if by_name.get(n) == "как есть" else "нет в выпуске" for n in sorted(take)
+                 if n not in {r["name"] for r in todo} and not (n not in by_name and n in keys)}
     try: snap = snapshot(tag)   # до записи
     except OSError as e: snap = None; soft_err("snapshot", e)   # без снимка обновление идёт, health просто не сверит
     # снимок — что должно уцелеть (задания, кроны, хуки, навыки); health сверит
@@ -996,6 +1000,7 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
             "dobavleno": [r["name"] for r in todo if r["cur"] is None], "vasha_pravka_new_v": newdir if side or kept else "", "backup": b,
             # what stayed as it stands in the home (the owner's edit or a first-compare difference): the new release file lies beside, in new/<tag>/
             "ostavlen_mestnyj": [r["name"] for r in side],
+            "ne_vzyato": not_taken,   # named in --take but not taken, with the reason; empty — everything named was taken
             # a hook among them means this home keeps living with its own (maybe older) guard: one line to the administrator's inbox
             "kryuchki_mestnye": hooks_left, "starshej_skazano": told,
             "pereimenovano": {r["name"]: ren[r["name"]] for r in rows if r["name"] in ren and r["cur"] is not None},
@@ -1110,7 +1115,7 @@ def cmd_apply(a):
     try: m, rows = compare(src)
     except ManifestRefused as e: sys.exit(json.dumps({"error": "манифест релиза отклонён целиком — зона вне дома или подозрительная ссылка", "detail": str(e)}, ensure_ascii=False))
     reexec_release_updater(src, rows, sys.argv[1:])
-    take = set((a.take or "").split(",")) - {""}
+    take = {x.strip() for x in (a.take or "").split(",")} - {""}
     print(json.dumps(do_apply(src, m, rows, a.yes, take, src_label=a.src or REPO, sha_=git_sha(src)), ensure_ascii=False, indent=1))
 
 
@@ -2371,7 +2376,7 @@ def main():
     p = sp.add_parser("bootstrap-note"); p.add_argument("--name")
     for c in ("diff", "apply", "plan"):
         p = sp.add_parser(c); p.add_argument("--src"); p.add_argument("--tag"); p.add_argument("--json", action="store_true"); p.add_argument("--yes")
-        p.add_argument("--take", help="через запятую: что из «отличается» взять из релиза")
+        p.add_argument("--take", help="через запятую: что из «отличается» и «ваша правка» взять из релиза")
         p.add_argument("--newborn-ok", action="store_true", help="обновить новорождённую до конца знакомства (только по слову администратора)")
         p.add_argument("--force-stale", action="store_true", help="поставить версию, отличную от предложенной хозяину (только руками администратора)")
         p.add_argument("--offer", action="store_true", help="plan: этот план уходит хозяину карточкой — записать offered (запрет старых кнопок)")
