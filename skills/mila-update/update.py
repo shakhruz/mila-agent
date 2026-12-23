@@ -1556,6 +1556,64 @@ def cmd_slot(a):
     print(int(hashlib.sha256(HOME.encode()).hexdigest(), 16) % 120)
 
 
+def hook_paths(cmd):
+    """Файлы, которые зовёт команда хука: $HOME, ${HOME} и ~ — дом Милы, родитель — по realpath (дом бывает ссылкой)."""
+    out = set()
+    for w in re.findall(r"[^\s'\"]+", str(cmd)):
+        for h in ("${HOME}/", "$HOME/", "~/"):
+            if w.startswith(h): w = os.path.join(HOME, w[len(h):]); break
+        if os.path.isabs(w): out.add(os.path.join(os.path.realpath(os.path.dirname(w)), os.path.basename(w)))
+    return out
+
+
+def unwire_gone_hooks(touched):
+    """Откат убрал файлы новых сторожей, а их подключения в settings.json оставались. Хук без файла завершается
+    кодом 2, то есть его инструмент запрещён всегда. Снимаю подключение, только если файл поставило это обновление (touched) и после
+    отката его нет; хуки хозяина и сторожа, вернувшиеся из бэкапа, не трогаю. → имена снятых. Не вышло записать — soft_err и []."""
+    p = os.path.join(CLAUDE, "settings.json"); hd = os.path.realpath(os.path.join(CLAUDE, "hooks"))
+    gone = set()
+    for f in touched if isinstance(touched, list) else []:
+        if not isinstance(f, str): continue
+        q = os.path.join(os.path.realpath(os.path.dirname(f)), os.path.basename(f))
+        if os.path.dirname(q) == hd and not os.path.lexists(q): gone.add(q)
+    cfg = load_settings() if gone and inside_home(p) else None
+    hooks = cfg.get("hooks") if cfg else None
+    if not isinstance(hooks, dict): return []
+    names = set()
+    for ev in list(hooks):
+        if not isinstance(hooks[ev], list): continue
+        groups = []
+        for g in hooks[ev]:
+            hs = g.get("hooks") if isinstance(g, dict) else None
+            if isinstance(hs, list):
+                left = []
+                for h in hs:
+                    hit = hook_paths(h.get("command", "")) & gone if isinstance(h, dict) else set()
+                    if hit: names.update(os.path.basename(x) for x in hit)
+                    else: left.append(h)
+                if hs and not left: continue          # в группе были только снятые — убираю группу целиком
+                if len(left) != len(hs): g = dict(g, hooks=left)
+            groups.append(g)
+        if groups or not hooks[ev]: hooks[ev] = groups
+        else: del hooks[ev]
+    if not names: return []
+    tmp = p + ".new"
+    try:
+        backup([p], "rollback-hooks"); st = os.lstat(p)
+        try: os.unlink(tmp)
+        except FileNotFoundError: pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, stat.S_IMODE(st.st_mode))
+        try:
+            if os.geteuid() == 0: os.fchown(fd, st.st_uid, st.st_gid)
+            os.fchmod(fd, stat.S_IMODE(st.st_mode)); os.write(fd, json.dumps(cfg, ensure_ascii=False, indent=2).encode())
+        finally:
+            os.close(fd)
+        os.replace(tmp, p)
+    except (OSError, tarfile.TarError) as e:
+        soft_err("rollback unwire", e); return []
+    return sorted(names)
+
+
 def cmd_rollback(a):
     """Последнее обновление/установку — назад: всё, что тогда записали, убрать; что было до — распаковать из бэкапа."""
     ups = [json.loads(l) for l in open(JOURNAL)] if os.path.exists(JOURNAL) else []
@@ -1624,8 +1682,9 @@ def cmd_rollback(a):
                 RUN_TOUCHED.add(name)
             except (tarfile.FilterError if has_data else tarfile.TarError, OSError) as e:
                 skipped.append(name); soft_err("rollback filter " + name, e)
-    jlog({"event": "rollback", "of": u.get("tag") or u.get("skill") or u.get("pack"), "backup": u["backup"], "skipped": skipped})
-    print(json.dumps(dict({"ok": True, "vernula": u.get("tag") or u.get("skill") or u.get("pack"), "iz": u["backup"]}, **({"propushcheno": skipped} if skipped else {})), ensure_ascii=False))
+    unwired = unwire_gone_hooks(u.get("touched", []))
+    jlog({"event": "rollback", "of": u.get("tag") or u.get("skill") or u.get("pack"), "backup": u["backup"], "skipped": skipped, **({"unwired": unwired} if unwired else {})})
+    print(json.dumps(dict({"ok": True, "vernula": u.get("tag") or u.get("skill") or u.get("pack"), "iz": u["backup"]}, **({"propushcheno": skipped} if skipped else {}), **({"otklyucheno": unwired} if unwired else {})), ensure_ascii=False))
 
 
 SKILL_REF = re.compile(r"(?:~/\.claude/skills/([A-Za-z0-9._-]+)/|(?<![\w./-]))((?:scripts|templates|examples|knowledge|assets|fonts|data)/[^\s`'\"()<>*?{}\[\],;]+)")
