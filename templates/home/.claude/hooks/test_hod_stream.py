@@ -277,6 +277,7 @@ PEM = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----
 chk("mask: a PEM block, whole", "MIIEvQ" not in masked("key " + PEM + " done") and "BEGIN" not in masked(PEM))
 CARD = "4111 1111 " + "1111 1111"
 chk("mask: a card number (Luhn), spaced or solid", "4111" not in masked("card " + CARD) and "4111" not in masked("card " + CARD.replace(" ", "")))
+chk("mask: a password in a URL whose host has no dot, and in a long scheme", all(PW not in masked(x) and "bob" in masked(x) for x in ("psql postgresql://bob:" + PW + "@localhost/db", "git+ssh://bob:" + PW + "@host:22/r")), masked("psql postgresql://bob:" + PW + "@localhost/db"))
 chk("mask: a card right after another number", all("1111 1111" not in masked(b + CARD + a) for b, a in (("100 ", ""), ("50 000 ", " 12 28"), ("2026 ", " 100 USD"))), masked("100 " + CARD))
 chk("mask: two cards in one line, the text around stays", masked("a " + CARD + " b " + CARD + " c") == "a ••• b ••• c", masked("a " + CARD + " b " + CARD + " c"))
 PRICES = ["1000000-7500000 sum", "1 000 000 - 7 500 000", "814 389 000 / 877 694 500", "814 389 000 877 694 500", "481 044 000 887 855 500", "2026-12-23 2026-12-24 10:30", "2023 2024 2025 2026", "1 500 000 2 500 000 3 500 000"]
