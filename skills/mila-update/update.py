@@ -824,6 +824,9 @@ def connect_guards(src, tag, back=(), dry=False):
         grp = {"hooks": [hk]}
         if x.get("matcher"): grp = {"matcher": x["matcher"], "hooks": [hk]}
         hooks.setdefault(x["event"], []).append(grp)
+    # для отката: ровно эти записи поставило обновление. Обязательный сторож помечен — откат его не снимает, пока файл на месте
+    must = required_guards(src)
+    res["wired"] = [{"event": x["event"], "command": x["hook"].get("command", ""), "file": os.path.basename(x["file"]), "required": x["key"] in must} for x in add]
     for _x, e, miss in wide: e["matcher"] += "|" + "|".join(miss)
     if deny:
         d = cfg.setdefault("permissions", {}).setdefault("deny", [])
@@ -992,7 +995,7 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
         readable(newdir)
     effect_before(tag, m.get("version"))   # «до» — три числа за 7 дней перед обновлением
     jlog({"event": "update", "tag": tag, "version": m.get("version"), "yes": yes, "backup": b, "snapshot": snap, "added": added, "touched": touched,
-          "updated": [r["name"] for r in todo if r["cur"] is not None], "new_beside": [r["name"] for r in side],
+          "updated": [r["name"] for r in todo if r["cur"] is not None], "new_beside": [r["name"] for r in side], "wired": (grd or {}).get("wired", []),
           "renamed": {r["name"]: ren[r["name"]] for r in rows if r["name"] in ren and r["cur"] is not None}, "renamed_kept_edit": [r["name"] for r in kept]})
     hooks_left = [r["name"] for r in side if "/hooks/" in r["dst"].replace(os.sep, "/")]
     told = tell_admin_hooks_left(hooks_left, m.get("version"), newdir)
@@ -1571,17 +1574,20 @@ def hook_paths(cmd):
     return out
 
 
-def unwire_gone_hooks(touched):
+def unwire_hooks(touched, wired=()):
     """Откат убрал файлы новых сторожей, а их подключения в settings.json оставались. Хук без файла завершается
     кодом 2, то есть его инструмент запрещён всегда. Снимаю подключение, только если файл поставило это обновление (touched) и после
-    отката его нет; хуки хозяина и сторожа, вернувшиеся из бэкапа, не трогаю. → имена снятых. Не вышло записать — soft_err и []."""
+    отката его нет; хуки хозяина и сторожа, вернувшиеся из бэкапа, не трогаю. wired — что обновление подключило само (журнал): снимаю
+    ровно эти записи (то же событие, та же команда), кроме обязательных сторожей — откат не ослабляет защиту. → имена снятых. Не вышло записать — soft_err и []."""
     p = os.path.join(CLAUDE, "settings.json"); hd = os.path.realpath(os.path.join(CLAUDE, "hooks"))
     gone = set()
     for f in touched if isinstance(touched, list) else []:
         if not isinstance(f, str): continue
         q = os.path.join(os.path.realpath(os.path.dirname(f)), os.path.basename(f))
         if os.path.dirname(q) == hd and not os.path.lexists(q): gone.add(q)
-    cfg = load_settings() if gone and inside_home(p) else None
+    own = {(w["event"], w["command"]): str(w.get("file") or "?") for w in (wired if isinstance(wired, list) else [])
+           if isinstance(w, dict) and isinstance(w.get("event"), str) and isinstance(w.get("command"), str) and w["command"] and not w.get("required")}
+    cfg = load_settings() if (gone or own) and inside_home(p) else None
     hooks = cfg.get("hooks") if cfg else None
     if not isinstance(hooks, dict): return []
     names = set()
@@ -1594,7 +1600,8 @@ def unwire_gone_hooks(touched):
                 left = []
                 for h in hs:
                     hit = hook_paths(h.get("command", "")) & gone if isinstance(h, dict) else set()
-                    if hit: names.update(os.path.basename(x) for x in hit)
+                    mine = own.get((ev, h.get("command"))) if isinstance(h, dict) and isinstance(h.get("command"), str) else None
+                    if hit or mine: names.update({os.path.basename(x) for x in hit} | ({mine} if mine else set()))
                     else: left.append(h)
                 if hs and not left: continue          # в группе были только снятые — убираю группу целиком
                 if len(left) != len(hs): g = dict(g, hooks=left)
@@ -1687,7 +1694,7 @@ def cmd_rollback(a):
                 RUN_TOUCHED.add(name)
             except (tarfile.FilterError if has_data else tarfile.TarError, OSError) as e:
                 skipped.append(name); soft_err("rollback filter " + name, e)
-    unwired = unwire_gone_hooks(u.get("touched", []))
+    unwired = unwire_hooks(u.get("touched", []), u.get("wired", []))
     jlog({"event": "rollback", "of": u.get("tag") or u.get("skill") or u.get("pack"), "backup": u["backup"], "skipped": skipped, **({"unwired": unwired} if unwired else {})})
     print(json.dumps(dict({"ok": True, "vernula": u.get("tag") or u.get("skill") or u.get("pack"), "iz": u["backup"]}, **({"propushcheno": skipped} if skipped else {}), **({"otklyucheno": unwired} if unwired else {})), ensure_ascii=False))
 
