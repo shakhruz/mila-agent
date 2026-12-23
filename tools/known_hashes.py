@@ -3,11 +3,13 @@
 
 Зачем: в домах живут старые версии файлов ядра, поставленные не обновлением (до первого version.json, шаблоном рождения).
 updater считал их «отличается» и не брал без --take. С этим файлом updater узнаёт «нашу прошлую версию» и обновляет её как обычно.
-Источники: (1) каждый тег — папки и файлы зон его манифеста; (2) для файлов — ВСЕ коммиты, где файл менялся (версии между тегами);
+Источники: (1) каждый тег vX.Y.Z — папки и файлы зон его манифеста; (2) для файлов — все коммиты, где файл менялся, в истории текущей
+ветки (выпуск режется с main) и этих тегов. Посторонние ветки и метки клона не читаются: список выходит одинаковым в любом полном клоне;
 (3) known-hashes.extra.json в репо — проверенные хеши версий, которых нет в истории (например, шаблон рождения на сервере),
 каждый с полем «откуда»; меняется только ревью, как код.
 
-  python3 tools/known_hashes.py [--repo .] [--out known-hashes.json] [--tags v1.5.1,v1.6.5]   (по умолчанию — все теги v*)
+  python3 tools/known_hashes.py [--repo .] [--out known-hashes.json] [--tags v1.5.1,v1.6.5] [--prev known-hashes.json]
+                                (по умолчанию — все теги vX.Y.Z; --prev: пропал хеш прежнего списка — отказ, --out не пишется)
 
 Ключ — место назначения из манифеста ТОГО тега ({claude}/hooks/send-guard.py, {claude}/skills/<навык>, …), значение — отсортированный
 список хешей той же функцией sha(), что у updater (первые 16 знаков sha256; папка — по путям и содержимому). Текущая версия тоже входит — это не вредно.
@@ -61,9 +63,9 @@ def file_zones(tree):
     return out
 
 
-def file_history(repo, rel):
+def file_history(repo, rel, refs):
     import hashlib
-    revs = subprocess.run(["git", "-C", repo, "log", "--all", "--format=%H", "--", rel], capture_output=True, text=True).stdout.split()
+    revs = subprocess.run(["git", "-C", repo, "log", "--format=%H", *refs, "--", rel], capture_output=True, text=True, check=True).stdout.split()
     out = set()
     for r in revs:
         b = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (r, rel)], capture_output=True)
@@ -85,26 +87,37 @@ def extra(repo):
 
 
 def build(repo, only=None):
-    allh, rels = {}, {}
+    allh, rels = {}, {}; refs = ["HEAD"] + ["refs/tags/" + t for t in tags(repo)]
     for tag in (only or tags(repo)):
         with tempfile.TemporaryDirectory() as d:
             extract(repo, tag, d)
             for k, v in hashes_of(d).items(): allh.setdefault(k, set()).update(v)
             rels.update(file_zones(d))
-    for rel, k in sorted(rels.items()): allh.setdefault(k, set()).update(file_history(repo, rel))
+    for rel, k in sorted(rels.items()): allh.setdefault(k, set()).update(file_history(repo, rel, refs))
     for k, v in extra(repo).items(): allh.setdefault(k, set()).update(v)
     return {k: sorted(v) for k, v in sorted(allh.items())}
 
 
+def lost(prev, res):
+    """Хеши прежнего списка, которых нет в новом: дом с такой версией файла перестал бы её узнавать."""
+    old = json.load(open(prev, encoding="utf-8"))["files"]
+    return sorted((k, h) for k, v in old.items() for h in v if h not in res.get(k, ()))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--repo", default=os.path.join(HERE, "..")); ap.add_argument("--out", default="known-hashes.json")
-    ap.add_argument("--tags"); a = ap.parse_args(argv)
+    ap.add_argument("--tags"); ap.add_argument("--prev"); a = ap.parse_args(argv)
     res = build(a.repo, a.tags.split(",") if a.tags else None)
+    gone = lost(a.prev, res) if a.prev else []
+    if gone:
+        print("пропали хеши прежнего списка: %d" % len(gone), file=sys.stderr)
+        for k, h in gone[:10]: print("  %s %s" % (k, h), file=sys.stderr)
+        print("клон неполный — возьмите полный; версия из боковой ветки — впишите её в known-hashes.extra.json с полем from", file=sys.stderr); return 1
     tmp = a.out + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f: json.dump({"format": 1, "files": res}, f, ensure_ascii=False, indent=0, sort_keys=True); f.write("\n")
     os.replace(tmp, a.out)
-    print("known-hashes: %d мест, %d хешей" % (len(res), sum(len(v) for v in res.values())))
+    print("known-hashes: %d мест, %d хешей" % (len(res), sum(len(v) for v in res.values()))); return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

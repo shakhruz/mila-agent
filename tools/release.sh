@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # release.sh X.Y.Z [--no-tag] — выпуск версии ядра. НИЧЕГО не пушит: в конце печатает команду пуша.
+#   0. клон полный, а теги vX.Y.Z здесь те же, что на origin: иначе список прежних версий выйдет неполным или с чужой меткой
 #   1. дерево чистое, ветка — main, версия новее последней; в CHANGELOG.md есть раздел "## vX.Y.Z" с блоком «Для хозяина»/«For the owner»
 #   2. тесты mila-update, frontmatter, comments — зелёные
 #   2а. после подъёма release.json — ещё раз test_plan.sh: план обновления читает раздел выпускаемой версии только с новым release.json
@@ -18,6 +19,13 @@ V="${1:-}"; NOTAG="${2:-}"
 git rev-parse "v$V" >/dev/null 2>&1 && { echo "тег v$V уже есть" >&2; exit 1; }
 last="$(git tag -l 'v[0-9]*' | grep -Ev -- '-' | sort -V | tail -1 || true)"
 if [ -n "$last" ] && [ "$(printf '%s\nv%s\n' "$last" "$V" | sort -V | tail -1)" != "v$V" ]; then echo "v$V не новее $last" >&2; exit 1; fi
+[ "$(git rev-parse --is-shallow-repository)" = false ] || { echo "клон неполный (shallow): прежние версии файлов не соберутся. git fetch --unshallow origin" >&2; exit 1; }
+vtags() { sed -nE 's#^([0-9a-f]+)[[:space:]]+refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\2 \1#p' | sort; }
+there="$(GIT_TERMINAL_PROMPT=0 git ls-remote --tags origin)" || { echo "origin не отвечает: теги сверить не с чем" >&2; exit 1; }
+there="$(printf '%s\n' "$there" | vtags)"; here="$(git for-each-ref --format='%(objectname) %(refname)' refs/tags | vtags)"
+if [ "$there" != "$here" ]; then
+  echo "теги vX.Y.Z расходятся с origin (< здесь, > на origin):" >&2; diff <(printf '%s\n' "$here") <(printf '%s\n' "$there") | grep '^[<>]' >&2 || true
+  echo "свой тег сохраните под другим именем, нужный возьмите: git fetch origin refs/tags/vX.Y.Z:refs/tags/vX.Y.Z" >&2; exit 1; fi
 python3 - "$V" <<'PY' || exit 1
 import re, sys
 v = sys.argv[1]; t = open("CHANGELOG.md", encoding="utf-8").read()
@@ -39,7 +47,7 @@ PY
 # the update plan reads the «Для хозяина» lines of the version being released only once release.json names it: check the plan with the new
 # version before the commit and the tag, so a section the plan test cannot accept never becomes a release
 bash skills/mila-update/test_plan.sh | tail -1 | grep -Eq 'итог ([0-9]+)/\1$' || { git checkout -q -- release.json; echo "test_plan.sh не зелёный с release.json v$V: раздел «Для хозяина» этой версии не проходит проверку плана обновления (release.json возвращён)" >&2; exit 1; }
-python3 tools/known_hashes.py --out known-hashes.json || { echo "known-hashes.json не собран" >&2; exit 1; }   # прошлые версии ядра — updater узнаёт их в домах
+python3 tools/known_hashes.py --out known-hashes.json --prev known-hashes.json || { git checkout -q -- release.json; echo "known-hashes.json не собран, выпуск остановлен (release.json возвращён)" >&2; exit 1; }   # прошлые версии ядра — updater узнаёт их в домах
 git add release.json known-hashes.json; git commit -qm "release v$V"
 if [ "$NOTAG" = "--no-tag" ]; then echo "коммит release v$V создан, тег не ставлю (--no-tag)"; exit 0; fi
 if [ -n "$(git config user.signingkey || true)" ]; then
@@ -50,7 +58,8 @@ fi
 SHA="$(git rev-parse "v$V^{commit}")"; D="dist/v$V"; mkdir -p "$D"
 python3 tools/release_files.py "v$V" "$SHA" "$D" >/dev/null
 echo "Файлы выпуска: $D/get.sh (тег v$V, коммит $SHA) и $D/SHA256SUMS"
-echo "Пуш не выполнен. Когда готовы:  git push origin <ветка> && git push origin v$V"
+echo "Пуш не выполнен. Когда готовы, поимённо и по одному:  git push origin refs/heads/main && git push origin refs/tags/v$V"
+echo "Без --tags, --mirror и --follow-tags: они вынесут на GitHub и посторонние местные метки"
 echo "Выпуск с файлами на GitHub соберёт workflow release — после пуша тега и зелёных тестов на этом коммите (сначала ветка, потом тег). Проверка:  gh release view v$V"
 echo "Локальная проверка тега до пуша:  python3 tools/release_gate.py v$V --main main"
 echo "И проверка, что команда установки из README жива:  python3 tools/check_install_link.py"
