@@ -1,6 +1,6 @@
 # CHANGELOG · Mila
 
-## Unreleased
+## v1.7.18 — a rollback that undoes the whole update; card numbers masked exactly; no drafts in groups; a release that checks itself
 
 - Конституция v2.3: добавлены законы 11–13, утверждённые владельцем 19.11.2026. Карта — не территория; смысл сообщения — в ответе на него; не работает — делаю иначе. Прежние десять законов не менялись, английский перевод дополнен.
 - Откат обновления убирает и подключения новых сторожей, а не только их файлы. Раньше после отката с 1.7.17 в настройках оставался сторож расписания без файла, и задачи по расписанию нельзя было создать вовсе. Свои хуки хозяина откат не трогает. Сторожа, которых подключило само обновление, откат отключает, даже если файл у вас уже был: поток хода работы после отката больше не включён сам собой. Обязательные сторожа безопасности (`send-guard`, `secret-guard`, `pd-mask`) откат оставляет подключёнными намеренно, пока их файл на месте: это не сбой, откат не ослабляет защиту.
@@ -9,6 +9,20 @@
 - Ход работы: диапазон цен больше не превращается в звёздочки, карта сразу после другого числа закрывается, а строка в тысячи знаков больше не держит каждый шаг по нескольку секунд. Пароли и ключи после «имя=» закрываются как раньше.
 - Ответ постороннему в группе: если модель спорит сама с собой и показывает черновик («Correction, that still breaks the rule. Final version: …»), в группу уходит только готовый текст. Готового текста нет — черновик не публикуется, человек видит, что вопрос передан.
 - Выпуск ядра останавливается, если клон неполный, если метки версий расходятся с GitHub или не с чем их сверить, и если из списка прежних версий что-то пропало. Список собирается только из main и меток vX.Y.Z, поэтому одинаков в любом полном клоне; 63 опубликованные версии из боковых веток записаны в него явно. Команда пуша называет ветку и метку полными именами (`tools/release.sh`, `tools/known_hashes.py`, `tools/test_release.sh`).
+
+<details><summary>In Russian (read by the updater of installed Milas)</summary>
+
+**Для хозяина**
+- Откат обновления теперь возвращает всё как было: вместе с файлами отключаются и подключённые обновлением сторожа. Раньше после отката можно было остаться без задач по расписанию.
+- Номера чужих карт я закрываю точнее: карта рядом с телефоном или суммой больше не проскакивает, а цены, даты и телефоны в моих сообщениях остаются как есть.
+- В группе посторонний человек больше не увидит мой черновик: уходит только готовый ответ, а если его нет, я говорю, что передала вопрос.
+
+</details>
+
+**For the owner**
+- Rolling back an update now puts things back as they were: the guards the update connected are disconnected along with its files. Before, a rollback could leave you without scheduled jobs.
+- I hide other people's card numbers more exactly: a card next to a phone number or a sum no longer slips through, and prices, dates and phone numbers in my messages stay as they are.
+- In a group, a stranger no longer sees my draft: only the finished answer goes out, and if there is none, I say that I have passed the question on.
 
 ## v1.7.17 — no required closing lines; Scheduler jobs that no longer fall silent; the personal-data key kept apart; the fleet's send guards for every home
 
