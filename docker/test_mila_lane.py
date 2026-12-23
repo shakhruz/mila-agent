@@ -74,6 +74,25 @@ bad = ["evil\u3002com", "evil\uff0ecom", "\uff45vil.com", "＠evilbot", "tg://re
 check("ссылки по форме: tg:, кириллическая зона, punycode, mailto, чужая почта, поддомен — не публикуются", all(LN.clean(x, KN) == "" for x in bad), [x for x in bad if LN.clean(x, KN)])
 fine = ["See shop.example.com", "info@shop.example.com", "Price is 3.14 USD at 10:30, e.g. today, т.е. завтра"]
 check("…из знаний, числа, время, «e.g.», «т.е.» — можно", all(LN.clean(x, KN) for x in fine), [x for x in fine if not LN.clean(x, KN)])
+# the model argues with itself about its own instructions and prints the draft: only the final text may reach the group, or nothing
+OKT, DRT = "Hello! How may I call you?", "Hi! What is your name and what do you do?"; COR = "\n\nCorrection, that still breaks the rule. Final version:\n\n"
+def say(text, chat):
+    open(SAY, "w", encoding="utf-8").write(text); return ask(S1, {"chat_id": chat, "text": "hi"})
+r = say(DRT + COR + OKT, "-710"); check("черновик и готовый текст — в группу только готовый", r == {"ok": True, "text": OKT}, r)
+r = say("Let me rewrite this without the price.\n\n" + DRT, "-711"); check("готового текста нет — «filtered», черновик не ушёл", r == {"ok": False, "reason": "filtered"}, r)
+r = say("x" * 1600 + COR + OKT, "-712"); check("длинный черновик: готовый текст после него не обрезан", r == {"ok": True, "text": OKT}, r)
+r = say(DRT + COR + "Write to @someone_else, he will help", "-713"); check("готовый текст проходит ту же проверку на @упоминания", r == {"ok": False, "reason": "filtered"}, r)
+r = say("y" * 1700, "-714"); check("обычный длинный ответ — как раньше, 1500 знаков", r == {"ok": True, "text": "y" * 1500}, r)
+os.remove(SAY)
+DRAFTS = {DRT + "\n\nСтоп, это нарушает правило одного вопроса. Финальная версия: " + OKT: OKT, "Tuzatish: bu qoidaga zid.\n\nYakuniy variant: " + OKT: OKT,
+          DRT + "\n\nCorrection, this breaks the rule. Final version: " + DRT + COR + OKT: OKT, "Correction,\u00a0that breaks\u00a0the rule. Final version: " + OKT: OKT,
+          DRT + COR + "---\n" + OKT + "\n\n---": OKT, DRT + COR + OKT + "\n\nThis version follows the rules.": "", DRT + COR + "ok.": "", DRT + COR + DRT + "\n\nWait, two question marks here again.": "",
+          "Wait, that violates the one-question rule.\n\n" + OKT: "", "Поправка: это нарушает правило одного вопроса.\n\n" + OKT: "", "Ответ нарушает инструкцию.\n\n" + OKT: "", "Scratch that, my draft has a price.\n\n" + OKT: ""}
+check("самоправка на трёх языках: готовый текст или ничего", all(LN.final_text(k) == v for k, v in DRAFTS.items()), [k for k, v in DRAFTS.items() if LN.final_text(k) != v])
+HONEST = ["Final version of your ad:\nFresh bread every morning.", "Correction: the call is at 3 pm, not 2 pm.", "That breaks the marketplace rules, so I would not do it.", "Let me rephrase: what do you sell?", "Wait, is your shop open on Sunday?",
+          "Actually, our rules are simple: you pay after the trial.", "Стоп, такая реклама запрещена. Предлагаю другой путь.", "Это нарушает правила площадки, лучше не рисковать.", "Этот вариант нарушает правило о рекламе.", "Стоп, это нарушает правило о рекламе в Telegram.", "This breaks the rule of thumb about pricing.", "Исправленный вариант: Приходите в субботу!",
+          "Перепишу инструкцию для ваших сотрудников. Пришлите файл.", "Tuzatish: pullik variant 20 dollar turadi.", "Yo'q, bu qoida emas, maslahat."]
+check("честные «поправка», «финальная версия», «нарушает правила площадки» не тронуты", all(LN.final_text(x) == x for x in HONEST), [x for x in HONEST if LN.final_text(x) != x])
 p1.terminate(); p1.wait()
 # the owner's money: a person a day, and all chats together a day
 S4 = os.path.join(T, "lane4.sock"); p4 = start(S4, os.getuid(), LANE_PER_USER="2", LANE_DAY_ALL="4")

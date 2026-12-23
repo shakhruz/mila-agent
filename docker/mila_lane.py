@@ -86,6 +86,35 @@ def clean(out, know):
     return out
 
 
+# The model sometimes argues with itself about its own instructions and prints the draft («Correction, that still breaks the rule. Final
+# version: …»). Only talk about ITS OWN reply counts: «Final version of your ad», «that breaks the marketplace rules» stay untouched.
+L, NL = r"[^\W\d_]", r"(?:(?!\n)[\W\d_])"   # a letter of any script; anything but a letter or a line end
+OWN_RULE = r"(the|my)\s+((one|single|no)[- ]\w+[- ])?(rule|constraint|instruction)s?\b(?!\s+(of|on|for)\b)"
+DRAFT = [re.compile(p, f) for p, f in (
+    (r"^\W*(correction|wait|hmm|oops|scratch that|actually)\b[^\n]{0,160}(\b(breaks?|violates?|against|follow|per|says?)\s+" + OWN_RULE + r"|\bthe rule says\b"
+     r"|\b(my|the) draft (still )?(has|contains|asks|breaks|violates)\b(?! no\b)[^\n]*\n\s*\n|\b(two|three|extra) question marks\b|\bbreaks? (my|the) rule\b)", re.I | re.M | re.A),
+    (r"\b(this|that|it|which)\s+(still\s+|also\s+)?(breaks?|violates?|goes against|is against)\s+" + OWN_RULE, re.I | re.A),
+    (r"^\W*let me (rewrite|redo|revise|rephrase|fix) (this|that|it|my (reply|answer|response|draft))\b(?! for you)[^\n:?]{0,120}\n\s*\n", re.I | re.M | re.A),
+    (r"^" + NL + r"*(поправка|стоп|исправляю|так, стоп|перепишу|переписываю)(?!" + L + r")[^\n]{0,160}(?<!" + L + r")(наруша" + L + r"+ (моё )?правило(?! (о|об|про) рекламе)"
+     r"|мой черновик (наруша|содерж)|в мо[её]м черновике (цена|два|три|есть)|по моей инструкции(?! (к|для|на)(?!" + L + r")))", re.I | re.M),
+    (r"(?<!" + L + r")(это|ответ|вариант|черновик)\s+(вс[её] ещ[её]\s+|снова\s+|опять\s+)?наруша" + L + r"+\s+(моё\s+|мои\s+)?(правило\s+(одного вопроса|(про|о)\s+цен)|инструкци" + L + r"+(?=\s*[.,!\n]))", re.I),
+    (r"^\W*(tuzatish|to['‘’ʻ]xta(ng)?)\b[^\n]{0,60}(\bbu\s+(bitta savol\s+)?qoida(si)?(ga zid|ni buzadi)\b(?! emas)[^\n]{0,20}(\n\s*\n|yakuniy)|\bqoralama(m|mda|da)\s+(ikkita|uchta|narx)\b)", re.I | re.M | re.A))]
+PRAISE = re.compile(r"^\W*(this|that|it|now it|(this|the final) version)\s+(now\s+)?(follows|complies with|respects|has only one question|meets)\b[^\n]{0,80}$", re.I | re.M | re.A)   # «This version follows the rules.» after the final text
+FINAL = re.compile(r"(?:^|(?<=[.!?:»\"]\s)|(?<=\n))" + NL + r"{0,4}(?:here(?:'s|’s| is) (?:the |my )?|вот )?(?:(?:final|corrected|revised) (?:version|answer|reply|response)|(?:финальн|итогов|исправленн)" + L
+                   + r"+ (?:верси" + L + r"+|ответ|вариант)|yakuniy (?:variant|javob|versiya))(?:(?![\n\[])[\W\d_]){0,4}:[ *_\n]*", re.I | re.M)
+
+
+def final_text(out):
+    """the reply without the model's talk about its own draft: untouched when there is none; the text after the last «final version:»
+    mark when it is there and clean; '' when only the draft is left (the receiver then says «I'll pass it on»)."""
+    t = out.replace("\u00a0", " "); own = lambda x: any(r.search(x) for r in DRAFT)
+    if not own(t): return out
+    m = None
+    for m in FINAL.finditer(t): pass
+    h = re.sub(r"^(\s*[-—*_]{3,}[ \t]*\n)+|(\n\s*[-—*_]{3,}\s*)+$", "", t[m.end():]).strip() if m else ""
+    return h if len(h) >= 15 and not own(h) and not PRAISE.search(h) else ""
+
+
 def answer(text, know, claude=None, keyd=None, timeout=90):
     """one answer with no tools; '' on any failure (the receiver then stays silent)."""
     claude = claude or os.environ.get("LANE_CLAUDE") or "claude"
@@ -100,7 +129,7 @@ def answer(text, know, claude=None, keyd=None, timeout=90):
             r = subprocess.run(cmd, input=text[:IN_MAX], capture_output=True, text=True, timeout=timeout, cwd=tmp, env=env)
         except (OSError, subprocess.TimeoutExpired):
             return ""
-        return r.stdout.strip()[:OUT_MAX] if r.returncode == 0 else ""
+        return r.stdout.strip() if r.returncode == 0 else ""
 
 
 class Handler(socketserver.StreamRequestHandler):
@@ -117,7 +146,8 @@ class Handler(socketserver.StreamRequestHandler):
         know = knowledge(self.server.know_dir)
         out = answer(text, know)
         if not out: return self.reply({"ok": False, "reason": "no answer"})
-        if not clean(out, know): return self.reply({"ok": False, "reason": "filtered"})   # the receiver says «I'll pass it on» instead
+        out = final_text(out)[:OUT_MAX]   # before the cut: the final text comes after the draft
+        if not out or not clean(out, know): return self.reply({"ok": False, "reason": "filtered"})   # the receiver says «I'll pass it on» instead
         self.reply({"ok": True, "text": out})
 
     def reply(self, obj):
