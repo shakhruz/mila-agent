@@ -173,6 +173,7 @@
 ],
 "{claude}/hooks/hod-stream.py": [
 "4c3869ec83ce6d42",
+"74dd7aa502e8ae3f",
 "9a76cb2d8469a102"
 ],
 "{claude}/hooks/home_template.py": [
@@ -383,6 +384,7 @@
 "6d73331e9aac3c4a",
 "7461ac8186167aa3",
 "76ef42e8ea75b56c",
+"7fad3355ef4a70f2",
 "8dc8c13ca2db10ac",
 "9d46b82c82f2fbb0",
 "a98b2621a0ef1d74",
@@ -436,6 +438,10 @@
 "7c20584ac690255f",
 "a8c4d0786e14f6f0",
 "bc2f6bc470f23fbe"
+],
+"{claude}/hooks/test_backup_pd_key.py": [
+"4b30395ff4ba4852",
+"7e00cfd3d1effb21"
 ],
 "{claude}/hooks/test_backup_restore.py": [
 "4a8fa3522b01585c",
@@ -594,7 +600,10 @@
 "fa49b64a8004c13c"
 ],
 "{claude}/hooks/test_hod_stream.py": [
+"48d90ab2daf9cf2a",
 "55c7f94d60afd3a2",
+"aba64e0839886b35",
+"bb637bfbdfa728da",
 "de0c51395516111f"
 ],
 "{claude}/hooks/test_home_template.py": [
@@ -1271,6 +1280,7 @@
 "f579ffa235ebb279"
 ],
 "{claude}/skills/sleduyushchij-hod": [
+"9341d6a5b63158df",
 "addda079490ea446",
 "c71d333e5c23db55"
 ],
@@ -1424,6 +1434,7 @@
 ],
 "{work}/CONSTITUTION.md": [
 "41e0d4a668f196da",
+"44c7b03e72d4fb84",
 "7479eee31c6f2c66",
 "75f172c36c30a95b",
 "8447ce033a3c3482",
@@ -1471,6 +1482,7 @@
 "fea76874dae86013"
 ],
 "{work}/canon/ZAMOK.md": [
+"9939c13f5f6783ad",
 "e48fcfd7d6a6d9b5"
 ]
 },

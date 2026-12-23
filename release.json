@@ -1,9 +1,9 @@
 {
   "product": "Mila Agent",
-  "version": "1.7.17",
-  "tag": "v1.7.17",
-  "date": "2026-12-22",
-  "notes": "CHANGELOG.md - section v1.7.17",
+  "version": "1.7.18",
+  "tag": "v1.7.18",
+  "date": "2026-12-23",
+  "notes": "CHANGELOG.md - section v1.7.18",
   "zones": [
     {
       "what": "навыки ядра",
