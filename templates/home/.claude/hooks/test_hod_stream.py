@@ -278,7 +278,8 @@ chk("mask: a PEM block, whole", "MIIEvQ" not in masked("key " + PEM + " done") a
 CARD = "4111 1111 " + "1111 1111"
 chk("mask: a card number (Luhn), spaced or solid", "4111" not in masked("card " + CARD) and "4111" not in masked("card " + CARD.replace(" ", "")))
 chk("mask: a card right after another number", all("1111 1111" not in masked(b + CARD + a) for b, a in (("100 ", ""), ("50 000 ", " 12 28"), ("2026 ", " 100 USD"))), masked("100 " + CARD))
-PRICES = ["1000000-7500000 sum", "1 000 000 - 7 500 000", "814 389 000 / 877 694 500", "2026-12-23 2026-12-24 10:30", "2023 2024 2025 2026", "1 500 000 2 500 000 3 500 000"]
+chk("mask: two cards in one line, the text around stays", masked("a " + CARD + " b " + CARD + " c") == "a ••• b ••• c", masked("a " + CARD + " b " + CARD + " c"))
+PRICES = ["1000000-7500000 sum", "1 000 000 - 7 500 000", "814 389 000 / 877 694 500", "814 389 000 877 694 500", "481 044 000 887 855 500", "2026-12-23 2026-12-24 10:30", "2023 2024 2025 2026", "1 500 000 2 500 000 3 500 000"]
 chk("mask: prices, ranges and dates stay", all(masked(x) == x for x in PRICES), [masked(x) for x in PRICES if masked(x) != x])
 chk("mask: every name=value in a line, quotes and all", masked("a=API_" + "KEY=" + PW + " b=1 PASS" + "WORD='two words' x TO" + "KEN: " + PW) == "a=API_" + "KEY=••• b=1 PASS" + "WORD=••• x TO" + "KEN: •••", masked("a=API_" + "KEY=" + PW + " b=1 PASS" + "WORD='two words' x TO" + "KEN: " + PW))
 chk("mask: an empty value at the end of a line breaks nothing", masked("set API_" + "KEY=") == "set API_" + "KEY=" and masked("x: 1, y = 2") == "x: 1, y = 2")
