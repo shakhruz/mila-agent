@@ -66,6 +66,17 @@ bad = [t for t in ("%02d-%02d-20%02d %d%s" % (rnd.randint(21, 31), rnd.randint(1
 x, y = card("8600"), card("5614"); chk("two cards in one run of digits: both", mask(grp(x, " ") + " " + grp(y, " ")) == "****%s ****%s" % (x[-4:], y[-4:]), mask(grp(x, " ") + " " + grp(y, " ")))
 chk("a short number in the own list does not cut a foreign card", mask(grp(x, " "), [x[:4], x[4:8]]) == "****" + x[-4:], mask(grp(x, " "), [x[:4], x[4:8]]))
 z = next(q for q in ("%03d" % i for i in range(1000)) if _luhn(x + q)); chk("16 digits are preferred to a longer sum by chance", mask(x[:8] + " " + x[8:] + " " + z) == "****%s %s" % (x[-4:], z), mask(x[:8] + " " + x[8:] + " " + z))
+def both(start, luhn):                                    # 16 digits in fours; with «100» after them they pass Luhn as a card of 19 — or do not
+    while True:
+        c = card(start)
+        if _luhn(c + "100") is luhn: return c
+SUMS = ["100 USD", "100 usd", "100$", "100 $", "100.50 USD", "100 сум", "100 so'm", "100 тыс", "100\u00a0€", "100 k"]
+for luhn in (True, False):
+    w = "passes Luhn" if luhn else "fails Luhn"; bad = [(q, mask(q)) for st in ("8600", "9860", "5614", "6262", "4", "51", "62", "57") for c in [both(st, luhn)] for a in SUMS for q in ["Card %s %s to Ivan" % (grp(c, " "), a)] if mask(q) != "Card ****%s %s to Ivan" % (c[-4:], a)]
+    chk("a sum right after the card, 16 + 100 %s: the card is hidden, the sum stays" % w, not bad, (len(bad), bad[:2]))
+    bad = [mask(q) for st in ("8600", "9860", "5614", "6262", "4", "51") for c in [both(st, luhn)] for q in [grp(c, " ") + " 100 штук"] if mask(q) != "****%s 100 штук" % c[-4:]]; chk("a word after the number, 16 + 100 %s, a card that only has 16 digits" % w, not bad, bad[:2])
+long = next(x for x in iter(lambda: card("62", 19), None) if _luhn(x[:16])); w = grp(long, " ")
+chk("a real card of 19 digits whose first 16 pass Luhn: hidden whole", [mask(w + e) for e in ("", ".", " Ivan", ", valid 12/28", " 12/28")] == ["****" + long[-4:] + e for e in ("", ".", " Ivan", ", valid 12/28", " 12/28")], [mask(w + e) for e in ("", ".", " Ivan")])
 t0 = time.time(); [_card_spans(s * (12000 // len(s))) for s in ("4 ", "4-", "41 ", "4111 ", "411111 ", "1 000 000-", "2026-12-25 ")]; d = time.time() - t0
 chk("seven runs of digits, 12 000 characters each, in under 12 s (it was minutes for one)", d < 12, round(d, 1))
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

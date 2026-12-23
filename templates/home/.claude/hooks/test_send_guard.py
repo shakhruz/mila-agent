@@ -169,9 +169,15 @@ OUR = _pan("9860")
 json.dump({"groups": {"-1001": {}}, "allowFrom": ["555"], "cardAllow": [OUR]}, open(os.path.join(home, ".claude/channels/telegram/access.json"), "w"))
 chk("CARD-ALLOW: наши реквизиты (access.json cardAllow) в группу — уходят", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Перевод на карту " + " ".join(OUR[i:i + 4] for i in range(0, 16, 4))}}, "pass")
 chk("CARD-ALLOW: чужая карта при заданном cardAllow — всё равно стоп", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "карта " + P}}, "deny")
-n += 1; code, dec, out = run({"tool_name": R, "tool_input": {"chat_id": "111", "text": "Карта " + PS + " 100 USD"}})
-good = dec == "allow" and (json.loads(out)["hookSpecificOutput"]["updatedInput"]["text"] == "Карта ****" + P[-4:] + " 100 USD")
-ok += good; print(("✅ " if good else "❌ ") + "сумма сразу после номера («… 100 USD») — номер всё равно маской" + ("" if good else "  " + out[:200]))
+def _lunn(d): return sum((int(c) * 2 - 9 if int(c) > 4 else int(c) * 2) if i % 2 else int(c) for i, c in enumerate(reversed(d))) % 10 == 0
+def _s_100(da):                                          # 16 цифр, которые вместе с «100» проходят Луна как карта из 19, — или не проходят
+    while True:
+        x = _pan("4")
+        if _lunn(x + "100") is da: return x
+for da in (True, False):
+    x = _s_100(da); n += 1; code, dec, out = run({"tool_name": R, "tool_input": {"chat_id": "111", "text": "Карта " + " ".join(x[i:i + 4] for i in range(0, 16, 4)) + " 100 USD"}})
+    good = dec == "allow" and (json.loads(out)["hookSpecificOutput"]["updatedInput"]["text"] == "Карта ****" + x[-4:] + " 100 USD")
+    ok += good; print(("✅ " if good else "❌ ") + "сумма сразу после номера («… 100 USD»), номер с «100» %s Луна — номер маской, сумма цела" % ("проходит" if da else "не проходит") + ("" if good else "  " + out[:200]))
 # подпись к фото (caption) проверяется так же, как текст; маска — в своём поле, текст не смешивается
 chk("ключ провайдера в caption — стоп", {"tool_name": R, "tool_input": {"chat_id": "111", "text": "Готово", "caption": "ключ " + "sk-" + "abcdefghijklmnopqrstuv"}}, "deny")
 # пароль, вписанный в команду, без префикса провайдера — сканеры его не видят (разбор утечек через «больше не спрашивать»)

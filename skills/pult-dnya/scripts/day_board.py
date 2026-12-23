@@ -40,6 +40,8 @@ MAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # (each of them runs alone, without the others): change all four together, tests/test_card_spans.py checks they are equal.
 _PAN = re.compile(r"(?<![\d+])(?:\d[ -]?){12,}\d(?!\d)")
 _CARD_KINDS = ((4, 4, 4, 4, 3), (19,), (4, 4, 4, 4), (16,), (4, 6, 5), (15,))   # how a card is written, digits per group
+_MONEY = re.compile(r"(?:[.,]\d{1,2})?\s*(?:[$€£₽₸₴]|(?:usdt?|eur|euros?|rub|uzs|kzt|gbp|aed|dollars?|bucks|so['’‘ʻʼ`]?m|sum|сум|сўм|сом|руб|долл?|доллар|евро|тенге|тыс|млн|минг|ming|mln|k|к|р|у\.? ?е)(?![a-zа-яё]{4}))", re.I)
+_WORD, _LONG_CARD = re.compile(r"\s+[^\W\d_]"), re.compile(r"(?!5614|6262)(?:50|5[6-9]|6)")     # 19 digits: UnionPay, Maestro; Uzcard has 16
 _NOT_CARD = (r"\d{1,3}(?: \d{3})+",                                              # 1 000 000: sums in groups of three
              r"(?<!\d[ -])(?:\d{4,9}000[ -]\d{4,9}000|\d{2,9}000-\d{2,9}000)(?![ -]?\d)",   # 1000000-7500000, no digits next to it
              r"(?:19|20)\d\d-\d\d-\d\d", r"\d\d-\d\d-(?:19|20)\d\d")             # dates
@@ -67,6 +69,10 @@ def _card_spans(t, allow=()):
     card = lambda d: 13 <= len(d) <= 19 and d[0] not in "017" and d[:2] != "20" and len(set(d)) > 1 and _luhn(d)
     out = []
 
+    def is_sum(first, end):
+        """The three digits after 16 that pass Luhn themselves: a sum if a currency follows, or any word unless this kind of card can have 19 digits."""
+        return bool(_MONEY.match(k, end) or (_WORD.match(k, end) and not _LONG_CARD.match(first)))
+
     def piece(a, b):
         for m in _PAN.finditer(k[a:b]):
             g = [(a + m.start() + x.start(), a + m.start() + x.end()) for x in re.finditer(r"\d+", m.group())]
@@ -76,6 +82,8 @@ def _card_spans(t, allow=()):
             def known(n):
                 for kind in _CARD_KINDS:
                     if tuple(size[n:n + len(kind)]) == kind and card("".join(c[n:n + len(kind)])):
+                        if len(kind) == 5 and card("".join(c[n:n + 4])) and is_sum(c[n], g[n + 4][1]):
+                            continue                                             # a card of 16 digits and a sum: «… 100 USD»
                         return n + len(kind) - 1, "".join(c[n:n + len(kind)])
             sure = [known(n) for n in range(len(g))]
             i = 0
