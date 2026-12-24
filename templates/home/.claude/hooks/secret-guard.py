@@ -229,6 +229,10 @@ def journal(tool, rule, what):
         pass
 
 
+# Said with a refusal: the two ways of writing a note that names such a place which the rules above already let through.
+NOTE_HINT = " Если это записка, где место только названо: инструмент Write или cat >> файл.md <<'EOF' — их не останавливаю."
+
+
 def main():
     try:
         p = json.loads(sys.stdin.read() or "{}")
@@ -242,7 +246,7 @@ def main():
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
               "permissionDecisionReason": ("Не делаю: %s. Сайту, которому нужен контакт, — спрошу хозяина, какой адрес дать." % r) if c[1] == "email"
               else ("Не делаю: %s. Людям пишу только инструментами плагина. Если это поиск по коду — ищу с экранированной точкой." % r) if c[1] == "tg-api"
-              else ("Не делаю: %s. Ключи хозяина я не читаю сама — их берут нужные инструменты." % r)}}, ensure_ascii=False))
+              else ("Не делаю: %s. Ключи хозяина я не читаю сама — их берут нужные инструменты." % r) + (NOTE_HINT if c[1] in ("place", "name") and p.get("tool_name") == "Bash" else "")}}, ensure_ascii=False))
     return 0
 
 
