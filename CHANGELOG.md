@@ -9,12 +9,14 @@
 - Ход работы: диапазон цен больше не превращается в звёздочки, карта сразу после другого числа закрывается, а строка в тысячи знаков больше не держит каждый шаг по нескольку секунд. Пароли и ключи после «имя=» закрываются как раньше.
 - Ответ постороннему в группе: если модель спорит сама с собой и показывает черновик («Correction, that still breaks the rule. Final version: …»), в группу уходит только готовый текст. Готового текста нет — черновик не публикуется, человек видит, что вопрос передан.
 - Выпуск ядра останавливается, если клон неполный, если метки версий расходятся с GitHub или не с чем их сверить, и если из списка прежних версий что-то пропало. Список собирается только из main и меток vX.Y.Z, поэтому одинаков в любом полном клоне; 63 опубликованные версии из боковых веток записаны в него явно. Команда пуша называет ветку и метку полными именами (`tools/release.sh`, `tools/known_hashes.py`, `tools/test_release.sh`).
+- Обещание со временем («пришлю завтра в 12:30») снова сверяется с расписанием у каждой Милы. Раньше одна разовая задача или одна задача с нечитаемым сроком отключала проверку обещаний и кнопок во всём доме, и ответ уходил непроверенным. Разовая задача считается по своей дате, прошедшая не в счёт, день обещания должен совпасть с её днём. Если проверка сама сломалась, обычный ответ уходит, а обещание со временем — нет (`templates/home/.claude/hooks/send-guard.py`).
 
 <details><summary>In Russian (read by the updater of installed Milas)</summary>
 
 **Для хозяина**
 - Откат обновления отключает и сторожей, которых оно подключило, а не только возвращает файлы. Сторожа безопасности остаются включёнными. Раньше после отката можно было остаться без задач по расписанию.
 - Номера чужих карт я закрываю точнее: теперь и рядом с телефоном или суммой. Цены, даты и телефоны в моих сообщениях остаются как есть.
+- Обещание прислать что-то в точное время я снова всегда сверяю с расписанием. Раньше одна разовая задача в нём отключала эту проверку.
 - Если я живу в контейнере Mila Agent: в группе постороннему уходит готовый ответ без моего черновика. Готового нет — говорю, что передала вопрос.
 
 </details>
@@ -22,6 +24,7 @@
 **For the owner**
 - Rolling back an update now also disconnects the guards it connected, not only restores the files. The security guards stay on. Before, a rollback could leave you without scheduled jobs.
 - I hide other people's card numbers more exactly, now also next to a phone number or a sum. Prices, dates and phone numbers in my messages stay as they are.
+- When I promise to send something at an exact time, I again always check it against the schedule. Before, a single one-off job in it switched this check off.
 - If I live in the Mila Agent container: in a group, a stranger gets the finished answer without my draft. If there is none, I say that I have passed the question on.
 
 ## v1.7.17 — no required closing lines; Scheduler jobs that no longer fall silent; the personal-data key kept apart; the fleet's send guards for every home

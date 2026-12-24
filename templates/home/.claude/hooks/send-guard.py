@@ -358,7 +358,8 @@ except Exception:
     pass  # this optional lock must not break sending (its inputs are optional files)
 
 # ── Ходы («Мой ход / Ваш ход» lines are required in no chat — moves go as separate messages with details). What stays: a promise with a time stands only on a Scheduler job; «стоит в Планировщике», once written, must be true; buttons are steps ──────────────────────────────────────
-# The form of an answer is not security: if this check itself breaks, the message GOES OUT, and the failure is written down
+# The form of an answer is not security: if this check itself breaks, a plain message GOES OUT, a promise that something will come
+# at a time does not (nobody checked it), and the failure is written down
 # (a line in work/state/next-move-fail.jsonl and, if the skill is there, a problem in the problem journal).
 NM_MARK = (("Мой ход:", "Ваш ход:"), ("My move:", "Your move:"), ("Mening yurishim:", "Sizning yurishingiz:"))
 NM_FORMS = ((1, r"делаю сейчас|doing now|hozir qilyapman"), (2, r"стоит в Планировщике|in the Scheduler|Rejalashtiruvchida"),
@@ -399,7 +400,13 @@ def _nm_job(name, work):
     v = os.environ.get("MILA_CRON_NOW")
     now = _d.datetime.fromisoformat(v).astimezone(tz) if v else _d.datetime.now(tz)
     if job.get("expires") and str(job["expires"])[:10] < now.date().isoformat(): return None, "задача «%s» истекла" % name[:40]
-    nxt = cronspec.parse(str(job.get("cron") or "")).next_after(now)
+    try:
+        if job.get("at"):                # a one-off job: its time is in «at» and its cron is empty, as the service reads it
+            nxt = _d.datetime.fromisoformat(str(job["at"])).astimezone(tz)
+            if nxt <= now: return None, "разовая задача «%s» уже прошла" % name[:40]
+        else: nxt = cronspec.parse(str(job.get("cron") or "")).next_after(now)
+    except (ValueError, TypeError, OverflowError):      # one unreadable job is that job's trouble: the others are still checked
+        return None, "срок задачи «%s» не читается" % name[:40]
     if nxt is None: return None, "у задачи «%s» нет следующего срока" % name[:40]
     return (nxt, now), None
 
@@ -442,15 +449,24 @@ def nm_planner(mine, work):
     return out
 
 
-def _nm_job_at(times, work):
-    """an enabled job in the schedule whose next run is at one of these (hour, minute) → (its next time, now), else None"""
+def _nm_day(text):
+    """the day a promise names: 0 — today, 1 — tomorrow, 2 — the day after; None when it names none"""
+    m = NM_PROMISE.search(NM_FORK.sub(" ", text)); w = m.group(0).lower() if m else ""
+    return 2 if "послезавтра" in w else 1 if "завтра" in w or "tomorrow" in w else 0 if "сегодня" in w else None
+
+
+def _nm_job_at(times, work, day=None):
+    """an enabled job in the schedule whose next run is at one of these (hour, minute) → (its next time, now), else None.
+    A one-off job runs once, so the day the promise names must be its day too."""
     import datetime as _d
     try: jobs = json.load(open(os.path.join(work, "schedule", "jobs.json"), encoding="utf-8")).get("jobs") or []
     except (OSError, ValueError, AttributeError): return None
     for j in jobs:
         if not isinstance(j, dict) or j.get("enabled") is False or not j.get("id"): continue
         got, err = _nm_job(str(j["id"]), work)
-        if not err and (got[0].hour, got[0].minute) in times: return got
+        if err or (got[0].hour, got[0].minute) not in times: continue
+        if j.get("at") and day is not None and (got[0].date() - got[1].date()).days != day: continue
+        return got
     return None
 
 
@@ -465,7 +481,7 @@ def next_move_people(body, a, work):
     if planner: out += nm_planner(mine, work)      # the two lines are not required here — but once written, «стоит в Планировщике» must be true
     if nm_promise(body) and not planner:
         hm = {(int(h), int(mi)) for h, mi in re.findall(r"\b(\d{1,2})[:.](\d{2})\b", body)}
-        job = _nm_job_at(hm, work) if hm else None
+        job = _nm_job_at(hm, work, _nm_day(body)) if hm else None
         if not job or _nm_alive(work, job[1]):
             out.append("в ответе обещание со временем, а задачи Планировщика на это время нет — скажите без времени («вернусь с результатом, "
                        "как будет готово») или сначала поставьте задачу (mila_cron.py add)")
@@ -520,7 +536,11 @@ if tool.endswith("__reply"):
     _nm_work = os.path.expanduser(os.environ.get("MILA_WORK") or "~/work")
     try:
         why += next_move_people(_body, args, _nm_work)      # one rule for every chat, the owner included
-    except Exception as _nm_e:      # fail open: the answer goes, the failure is written down
+    except Exception as _nm_e:      # the answer goes, the failure is written down; only an unchecked promise stays
+        try: _nm_held = nm_promise(_body) or _nm_form(_nm_split(_body)[1]) == 2
+        except Exception: _nm_held = False
+        if _nm_held:
+            why.append("в ответе обещание со временем, а проверить расписание не удалось — скажите без времени («вернусь с результатом, как будет готово»)")
         _nm_note(_nm_work, type(_nm_e).__name__, chat_id, "проверка обещаний и кнопок в стороже отправки сломалась: %s" % type(_nm_e).__name__)
 
 if not why:

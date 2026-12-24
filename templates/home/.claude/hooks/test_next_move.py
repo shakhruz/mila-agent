@@ -2,7 +2,7 @@
 """Moves in send-guard (owner's word 20.12.2026: «Мой ход / Ваш ход» lines are required in NO chat). What stays: what «comes by
 itself» really stands in the schedule, at the time the answer names; a promise with a time needs a job; 2–3 buttons that are steps,
 the first one green; «nothing needed, moving on» is refused; a part of a long answer says «(продолжение следует)»; and when the
-check itself breaks the answer GOES OUT and the failure is written down. Time comes from MILA_CRON_NOW, counted from the run."""
+check itself breaks a plain answer GOES OUT, a promise with a time does not, and the failure is written down. Time comes from MILA_CRON_NOW, counted from the run."""
 import datetime as dt, json, os, shutil, subprocess, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(H, "send-guard.py"); REPO = os.path.join(H, "..", "..", "..", "..")
 home = tempfile.mkdtemp(); work = os.path.join(home, "work"); CL = os.path.join(home, ".claude")
@@ -123,14 +123,19 @@ open(J, "w").write("{не json")
 chk("расписание испорчено: форма 2 — отказ «не читается», сторож не падает", guard(ans(P("«отчёт за день», придёт завтра в 09:00."))), True, "не читается")
 chk("расписание испорчено, но ответ без формы 2 — уходит", guard(ans()), False)
 json.dump({"jobs": [{"id": "битая", "cron": "это не cron", "text": "x", "enabled": True}]}, open(J, "w"), ensure_ascii=False)
-got = guard(ans(P("«битая», придёт завтра в 09:00.")))
-chk("проверка хода сломалась внутри (cron не разбирается) — ответ УХОДИТ", got, False)
+chk("названа задача, у которой cron не разбирается, — отказ словами, сторож не падает", guard(ans(P("«битая», придёт завтра в 09:00."))), True, "не читается")
+n += 1; good = not notes(); ok += good; print(("✅ " if good else "❌ ") + "и это не сбой проверки: в next-move-fail.jsonl строки нет")
+chk("проверка сломалась внутри (кнопки не списком) — обычный ответ УХОДИТ", guard("Виктор, вот три примера.", 5, chat="-1002"), False)
 rows = notes()
 n += 1; good = len(rows) == 1 and rows[0].get("kind") and "text" not in rows[0]; ok += good
 print(("✅ " if good else "❌ ") + "сбой записан строкой в work/state/next-move-fail.jsonl (без текста ответа)" + ("" if good else "  ← %s" % rows))
 pr = problems()
 n += 1; good = len(pr) == 1 and pr[0].get("шаг") == "найдено" and "обещаний и кнопок" in pr[0].get("что", "") and pr[0].get("улика", "").startswith("journal:state/next-move-fail.jsonl:"); ok += good
 print(("✅ " if good else "❌ ") + "и проблемой в журнале проблем — с уликой на эту строку" + ("" if good else "  ← %s" % pr))
+json.dump(jobs, open(J, "w"), ensure_ascii=False); env["MILA_CRON_NOW"] = "не время"; SL = "проверить расписание не удалось"
+for c in ("-1002", "111"): chk("проверка сломалась, а в ответе обещание со временем (%s) — отказ, сказано почему" % c, guard("Виктор, пришлю завтра в 09:00 отчёт.", None, chat=c), True, SL)
+chk("   «стоит в Планировщике» при сломанной проверке — тоже отказ", guard(ans(P("«отчёт за день», придёт завтра в 09:00."))), True, SL); chk("   вилка «час-два» — уходит", guard("Виктор, беру, вернусь примерно через час-два.", None, chat="-1002"), False)
+n += 1; good = len(notes()) == 4; ok += good; print(("✅ " if good else "❌ ") + "   каждая поломка записана строкой" + ("" if good else "  ← %s" % notes()))
 # ── «it stands in the Scheduler» is a promise only while the Scheduler passes for this home
 json.dump(jobs, open(J, "w"), ensure_ascii=False)
 at(0); OKMSG = ans(P("«отчёт за день», придёт завтра в 09:00.")); DEAD = "Планировщик здесь не работает"; fails_before = len(notes())
@@ -226,6 +231,29 @@ chk("клиентская группа: время события людей («
 chk("владелец: вилка «примерно час-два» в ответе — не обещание", guard(ans(MY1, head="Сведу листы примерно через час-два — покажу, как будет готово.")), False)
 chk("владелец: «вернусь через час» без задачи в «Моём ходе» — отказ (раньше «через час» без числа не ловилось)", guard(ans(MY1, head="Вернусь через час с ответом.")), True, "обещание со временем")
 # Штурман: шаблон «открыть чат?» больше не исключение — правило двух строк снято для всех (20.12)
+# ── one-off jobs («at», cron is empty): 24.12 one such job in the schedule switched the check of promises off for the whole home
+T12, D12, S18 = TOM.replace(hour=12, minute=30), TOM + dt.timedelta(days=1), NOW.replace(hour=18, minute=3)
+def odin(t, i="razovaya", **k): return dict({"id": i, "cron": "", "at": t if isinstance(t, str) else t.isoformat(timespec="minutes"), "text": "x", "enabled": True, "expires": (NOW + dt.timedelta(days=9)).date().isoformat()}, **k)
+def rasp(*js): json.dump({"jobs": list(js) + jobs["jobs"]}, open(J, "w"), ensure_ascii=False)
+OBE = "Пришлю отчёт завтра в 12:30 по Ташкенту."; fb = len(notes()); NET = "обещание со временем"
+for c in ("-1002", "111"):
+    w = "клиент: " if c == "-1002" else "владелец: "; g = lambda t, **e: guard(t, None, chat=c, **e)
+    rasp(odin(S18)); chk(w + "в расписании разовая задача на другое время — обещание на 12:30 отклонено", g(OBE), True, NET)
+    chk(w + "обещание на её время, 18:03, — уходит", g("Пришлю отчёт сегодня в 18:03."), False); chk(w + "рядом с ней обещание по обычной задаче (09:00) — уходит", g("Пришлю отчёт завтра в 09:00."), False)
+    chk(w + "кнопка «Принято» рядом с разовой задачей — отказ, проверка кнопок жива", guard("Вот три примера.", [[{"label": "Смотреть", "choice": "s", "style": "success"}, {"label": "Принято", "choice": "ok"}]], chat=c), True, "не кнопки")
+    rasp(odin(T12)); chk(w + "разовая задача на завтра, 12:30 — обещание уходит", g(OBE), False); chk(w + "то же время, но обещано сегодня — отказ", g("Пришлю отчёт сегодня в 12:30."), True, NET); chk(w + "день не назван — уходит", g("Пришлю отчёт в 12:30."), False)
+    rasp(odin(D12.replace(hour=12, minute=30))); chk(w + "задача на послезавтра, обещано завтра — отказ", g(OBE), True, NET); chk(w + "обещано послезавтра — уходит", g("Пришлю отчёт послезавтра в 12:30."), False)
+    rasp(odin(NOW.replace(hour=12, minute=30))); chk(w + "задача сегодня в 12:30, обещано завтра — отказ: разовая придёт один раз", g(OBE), True, NET); chk(w + "«завтра» не при обещании — уходит", g("Завтра встреча. Напомню в 12:30."), False)
+    rasp(odin(NOW - dt.timedelta(hours=1))); chk(w + "разовая задача уже прошла (09:00 сегодня) и обычная на 09:00 рядом — уходит по обычной", g("Пришлю отчёт завтра в 09:00."), False)
+    json.dump({"jobs": [odin(NOW - dt.timedelta(hours=1)), odin(NOW, "sejchas")]}, open(J, "w")); chk(w + "только прошедшие — отказ", g("Пришлю отчёт в 09:00."), True, NET); chk(w + "и та, чей час ровно сейчас, — тоже отказ", g("Пришлю отчёт в 10:00."), True, NET)
+    rasp(odin(T12, enabled=False), odin(T12, "istekla", expires=(NOW - dt.timedelta(days=1)).date().isoformat())); chk(w + "разовая выключена или истекла — отказ", g(OBE), True, NET)
+    for i, b in (("cron пустой, at нет", odin("", at=None)), ("ключа at нет вовсе", {"id": "b", "cron": "", "text": "x", "enabled": True}), ("at — не время", odin("скоро")), ("at — число", odin("", at=5)), ("cron — не cron", {"id": "b", "cron": "это не cron", "enabled": True}), ("at за краем календаря", odin("0001-01-01T00:00+14:00")), ("в списке не задача", "строка")):
+        rasp(b); chk(w + "битая задача первой (%s): обещание без задачи — отказ" % i, g(OBE), True, NET); chk(w + "   а с живой задачей — уходит", g("Пришлю отчёт завтра в 09:00."), False)
+utc = T12.astimezone(dt.timezone.utc); rasp(odin(utc)); chk("at записан в другом поясе — час считается по поясу владельца", guard(OBE, None, chat="-1002"), False)
+rasp(odin(T12, "разовый отчёт")); chk("«стоит в Планировщике» о разовой задаче, время верное — уходит", guard(ans(P("«разовый отчёт», придёт завтра в 12:30."))), False); chk("   время не то — отказ с её сроком", guard(ans(P("«разовый отчёт», придёт завтра в 13:00."))), True, "12:30"); chk("   сегодня вместо завтра — отказ", guard(ans(P("«разовый отчёт», придёт сегодня в 12:30."))), True, "сегодня")
+rasp(odin(NOW - dt.timedelta(hours=1), "разовый отчёт")); chk("«стоит в Планировщике» о прошедшей разовой — отказ, сказано почему", guard(ans(P("«разовый отчёт», придёт сегодня в 09:00."))), True, "уже прошла")
+n += 1; good = len(notes()) == fb; ok += good; print(("✅ " if good else "❌ ") + "за все пробы с разовыми и битыми задачами проверка ни разу не упала (next-move-fail.jsonl не вырос)" + ("" if good else "  ← %s" % notes()[fb:]))
+json.dump(jobs, open(J, "w"), ensure_ascii=False)
 # OWNER_ID is not set: the only person in allowFrom is the owner — the rule stays for them
 OWNERLESS = {k: v for k, v in env.items() if k != "OWNER_ID"}
 os.remove(os.path.join(home, ".claude", "hooks", "internal-chats.json"))
