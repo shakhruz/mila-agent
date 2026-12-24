@@ -365,46 +365,76 @@ NM_MARK = (("Мой ход:", "Ваш ход:"), ("My move:", "Your move:"), ("M
 NM_FORMS = ((1, r"делаю сейчас|doing now|hozir qilyapman"), (2, r"стоит в Планировщике|in the Scheduler|Rejalashtiruvchida"),
             (3, r"ничего не запущено|nothing is running|hech narsa ishga tushmagan"))
 # a promise with a time, in the first person and in the future: «пришлю завтра», «напомню в 18:00», «вернусь через час»
+# (the dot inside «29.12» does not end the sentence: «пришлю 29.12 в 12:30» is a promise)
 NM_PROMISE = re.compile(r"(?i)(?<![а-яёa-z])(?:пришлю|напомню|вернусь|сделаю|отправлю|подготовлю|напишу|покажу|отвечу|i(?:'ll| will) (?:send|remind|be back|do))(?![а-яё])"
-                        r"[^.\n!?]{0,60}?(?:завтра|послезавтра|сегодня в|вечером|утром|к вечеру|к утру|к обеду|[вк] \d{1,2}[:.]\d{2}|через (?:\d+ ?|пол|пару |несколько )?(?:минут|час|дн|день|недел)|tomorrow|at \d{1,2}[:.]\d{2}|in \d+ ?(?:min|hour|day))")
+                        r"(?:[^.\n!?]|(?<=\d)\.(?=\d)){0,60}?(?:завтра|послезавтра|сегодня в|вечером|утром|к вечеру|к утру|к обеду|[вк] \d{1,2}[:.]\d{2}|через (?:\d+ ?|пол|пару |несколько )?(?:минут|час|дн|день|недел)|tomorrow|at \d{1,2}[:.]\d{2}|in \d+ ?(?:min|hour|day))")
 # a fork is not a promise of a time: to «when?» I answer «примерно час-два» (canon BEZ-SROKOV) — «примерно/около» and a range
 NM_FORK = re.compile(r"(?i)(?:примерно|около|ориентировочно|approximately|about|roughly)\s[^.\n!?]{0,25}?"
                      r"(?:час-два|день-два|минуту-две|пар[уы] (?:минут|часов|дней)|\d+\s?[–—-]\s?\d+\s?(?:минут|час|дн|min|hour|day)|an hour or two|a day or two)")
 
 
+def _nm_plain(text):
+    """the text as the person sees it: no escaping («25\\.12») and no marks of bold and code, no forks"""
+    return NM_FORK.sub(" ", re.sub(r"[*`~|]|(?<!\w)_+|_+(?!\w)", "", re.sub(r"\\([^\w\s])", r"\1", text)))
+
+
 def nm_promise(text):
     """a promise with a time that is not a fork → True. The forks are cut out first: what is left of the text must hold no
     promise with a time — a fork does not cover an exact time next to it («…примерно через час-два, а договор — завтра в 10:00»)."""
-    return NM_PROMISE.search(NM_FORK.sub(" ", text)) is not None
+    return NM_PROMISE.search(_nm_plain(text)) is not None
 
 
 NM_EMPTY_BTN = re.compile(r"(?i)^\W*(?:принято|понятно|понял[аи]?|ок|ok|хорошо|спасибо|подробнее|ясно|got it|thanks|more|details)\W*$")
 NM_DAYS = ("понедельник", "вторник", "сред", "четверг", "пятниц", "суббот", "воскресен")
 
 
-def _nm_job(name, work):
-    """the job with this name in the schedule → its next time (aware), or a reason why the promise does not stand."""
+# the day a promise names. «за вторник», «план на завтра», «с 20.12» are about the matter, not the day of the promise
+NM_NOT = r"(?<!за )(?<!на )(?<!от )(?<!про )(?<!до )(?<!с )(?<!со )(?<!после )(?<!for )"
+NM_REL = re.compile(NM_NOT + r"(?<![а-яёa-z])(послезавтра|завтра|сегодня|tomorrow|today)(?![а-яёa-z])")
+NM_IN = re.compile(r"(?<![а-яё])через (\d+|два|две|три|четыре|пять|шесть|семь|десять)? ?(дн|ден|недел)")
+NM_NUM = {"два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "десять": 10}
+NM_WD = r"(понедельник|вторник|сред|четверг|пятниц|суббот|воскресен|monday|tuesday|wednesday|thursday|friday|saturday|sunday)ь?[а-яё]{0,2}(?![а-яёa-z])"
+NM_WDAY = re.compile(r"(?<![а-яёa-z])(?:во?|ко?|по|кажд[а-яё]+|утром|вечером|on|by|next|this|every) (?:(эт|ближайш|следующ)[а-яё]* )?" + NM_WD)
+NM_ABBR = re.compile(r"(?<![а-яёa-z])(?:во?|к|по) (пн|вт|ср|чт|пт|сб|вс)(?![а-яёa-z])")
+NM_BARE = re.compile(r"^" + NM_WD)
+NM_EN = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+NM_MON = ("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+NM_DM = re.compile(NM_NOT + r"(?<![\d.:_])(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?(?![\d:]|\.[\da-z])")
+NM_DMON = re.compile(NM_NOT + r"(?<![\d.:])(\d{1,2})(?:-?го)? (янв|фев|мар(?=т)|апр|мая|июн|июл|авг|сен|окт|ноя|дек)[а-яё]*")
+NM_CUT = re.compile(r"[,;()—–]| - ")
+NM_HM = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
+
+
+def _nm_clock(work):
+    """(the owner's zone, now in it) — the zone the service fires by, one rule (cronspec.owner_tz)"""
     import datetime as _d
-    try: jobs = json.load(open(os.path.join(work, "schedule", "jobs.json"), encoding="utf-8")).get("jobs") or []
-    except (OSError, ValueError, AttributeError): return None, "расписание не читается"
-    job = next((j for j in jobs if isinstance(j, dict) and str(j.get("id")) == name), None)
-    if not job: return None, "задачи «%s» в расписании нет" % name[:40]
-    if job.get("enabled") is False: return None, "задача «%s» выключена" % name[:40]
     for base in (os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "skills", "raspisanie"),
                  os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "skills", "raspisanie")):
         if os.path.isfile(os.path.join(base, "cronspec.py")) and base not in sys.path: sys.path.insert(0, base)
     import cronspec
     try: user_md = open(os.path.join(work, "USER.md"), encoding="utf-8").read()
     except OSError: user_md = ""
-    tz = cronspec.owner_tz(user_md)      # the zone the service fires by — one rule (cronspec.owner_tz)
-    v = os.environ.get("MILA_CRON_NOW")
-    now = _d.datetime.fromisoformat(v).astimezone(tz) if v else _d.datetime.now(tz)
-    if job.get("expires") and str(job["expires"])[:10] < now.date().isoformat(): return None, "задача «%s» истекла" % name[:40]
+    tz = cronspec.owner_tz(user_md); v = os.environ.get("MILA_CRON_NOW")
+    return tz, _d.datetime.fromisoformat(v).astimezone(tz) if v else _d.datetime.now(tz)
+
+
+def _nm_job(name, work, when=None):
+    """the job with this name in the schedule → (its next time, now), or a reason why the promise does not stand.
+    when — the moment a promise names: then the first run not before it (a job that comes daily comes on that day too)."""
+    import datetime as _d
+    try: jobs = json.load(open(os.path.join(work, "schedule", "jobs.json"), encoding="utf-8")).get("jobs") or []
+    except (OSError, ValueError, AttributeError): return None, "расписание не читается"
+    job = next((j for j in jobs if isinstance(j, dict) and str(j.get("id")) == name), None)
+    if not job: return None, "задачи «%s» в расписании нет" % name[:40]
+    if job.get("enabled") is False: return None, "задача «%s» выключена" % name[:40]
+    tz, now = _nm_clock(work)
+    import cronspec
+    if job.get("expires") and str(job["expires"])[:10] < (when or now).date().isoformat(): return None, "задача «%s» истекла" % name[:40]
     try:
         if job.get("at"):                # a one-off job: its time is in «at» and its cron is empty, as the service reads it
             nxt = _d.datetime.fromisoformat(str(job["at"])).astimezone(tz)
             if nxt <= now: return None, "разовая задача «%s» уже прошла" % name[:40]
-        else: nxt = cronspec.parse(str(job.get("cron") or "")).next_after(now)
+        else: nxt = cronspec.parse(str(job.get("cron") or "")).next_after(max(now, when - _d.timedelta(minutes=1)) if when else now)
     except (ValueError, TypeError, OverflowError):      # one unreadable job is that job's trouble: the others are still checked
         return None, "срок задачи «%s» не читается" % name[:40]
     if nxt is None: return None, "у задачи «%s» нет следующего срока" % name[:40]
@@ -444,30 +474,93 @@ def nm_planner(mine, work):
                 out.append("время в «Моём ходе» не совпадает с расписанием: ближайший срок задачи — %s" % nxt.strftime("%d.%m %H:%M"))
             day = next((i for i, w in enumerate(NM_DAYS) if w in low), None)
             if day is not None and day != nxt.weekday(): out.append("день недели в «Моём ходе» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
+            bare = low.replace(m.group(0).lower(), " ")      # the name of the job may hold a date of its own
+            dates = [d for ds in _nm_days(" ".join("%s.%s" % x[:2] for x in _nm_dm(bare)) + " " + " ".join(x.group(0) for x in NM_DMON.finditer(bare)), now) for d in ds]
+            if dates and nxt.date() not in dates: out.append("дата в «Моём ходе» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
             if "завтра" in low and (nxt.date() - now.date()).days != 1: out.append("«завтра» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
             if "сегодня" in low and nxt.date() != now.date(): out.append("«сегодня» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
     return out
 
 
-def _nm_day(text):
-    """the day a promise names: 0 — today, 1 — tomorrow, 2 — the day after; None when it names none"""
-    m = NM_PROMISE.search(NM_FORK.sub(" ", text)); w = m.group(0).lower() if m else ""
-    return 2 if "послезавтра" in w else 1 if "завтра" in w or "tomorrow" in w else 0 if "сегодня" in w else None
+def _nm_days(text, now, bare=False):
+    """the days named in a piece of a promise → [the dates each of them may mean]; bare — «вторник» without «во» counts too"""
+    import datetime as _d
+    today, out = now.date(), []; plus = lambda i: today + _d.timedelta(days=i)
+    for m in NM_REL.finditer(text): out.append([plus({"послезавтра": 2, "завтра": 1, "tomorrow": 1}.get(m.group(1), 0))])
+    for m in NM_IN.finditer(text):
+        k = m.group(1) or ("1" if m.group(2) == "недел" else "")
+        if k: out.append([plus(min(NM_NUM.get(k) or int(k), 999) * (7 if m.group(2) == "недел" else 1))])
+    wd = [(m.group(1), m.group(2)) for m in NM_WDAY.finditer(text)] or [("", m.group(1)) for m in [NM_BARE.search(text)] if bare and m]
+    wd += [("", NM_DAYS["пн вт ср чт пт сб вс".split().index(m.group(1))]) for m in NM_ABBR.finditer(text)]
+    for which, w in wd:
+        i = NM_EN.index(w) if w in NM_EN else NM_DAYS.index(w)
+        out.append([d for d in map(plus, range(14 if which == "следующ" else 8)) if d.weekday() == i])
+    dates = [(int(d), int(mo), y) for d, mo, y in _nm_dm(text)] + [(int(m.group(1)), NM_MON.index(m.group(2)) + 1, "") for m in NM_DMON.finditer(text)]
+    for d, mo, y in dates:
+        try: day = _d.date(int(y) % 100 + 2000 if y else today.year, mo, d)
+        except ValueError: continue
+        if not y and (today - day).days > 180:       # «05.01» said in December is the next January
+            try: day = day.replace(year=day.year + 1)
+            except ValueError: continue
+        if day >= today: out.append([day])      # a date gone by is what the answer is about, not the day of the promise
+    return out
 
 
-def _nm_job_at(times, work, day=None):
-    """an enabled job in the schedule whose next run is at one of these (hour, minute) → (its next time, now), else None.
-    A one-off job runs once, so the day the promise names must be its day too."""
+def _nm_dm(text):
+    """dates written «29.12»: (day, month, year or ""). «в 12.10» is a time, and so is «12.10» when no other time stands beside it"""
+    out = []
+    for m in NM_DM.finditer(text):
+        d, mo, y = m.groups()
+        if not (1 <= int(mo) <= 12 and 1 <= int(d) <= 31): continue
+        rest = text[:m.start()] + " " + text[m.end():]
+        if y or int(d) > 23 or (not re.search(r"(?<![а-яёa-z])(?:в|at) $", text[:m.start()]) and any(int(h) < 24 and int(k) < 60 for h, k in NM_HM.findall(rest))): out.append((d, mo, y or ""))
+    return out
+
+
+def _nm_promises(body, now):
+    """every promise with a time → (its times {(hour, minute)}, its days as in _nm_days). The day is looked for where the
+    promise is: from the verb to the time and what follows it, then in the words before the verb — in the same sentence only
+    («Завтра встреча. Напомню в 12:30.» names no day). The times are those of the sentence; when it has none — of the answer."""
+    text = re.sub(r"[ \t\u00a0]+", " ", _nm_plain(body)).lower(); out = []
+    hm = lambda t: {(int(h), int(k)) for h, k in NM_HM.findall(t)} - {(int(d), int(mo)) for d, mo, _y in _nm_dm(t)}
+    ends = [0] + [m.end() for m in re.finditer(r"[\n!?]|\.(?![\da-zа-яё])", text)] + [len(text)]
+    for m in NM_PROMISE.finditer(text):
+        a = max(e for e in ends if e <= m.start()); b = min(e for e in ends if e >= m.end())
+        tail, head = NM_CUT.split(text[m.end():b]), NM_CUT.split(text[a:m.start()])
+        near = lambda parts: [p.strip() for p in parts if _nm_only_day(p)]
+        said = _nm_days(m.group(0), now) or _nm_days(tail[0], now)
+        for p in near(tail[1:]): said += _nm_days(p, now, True)
+        if not said:
+            said = _nm_days(head[-1].strip(), now, True)
+            for p in near(head[:-1]): said += _nm_days(p, now, True)
+        out.append((hm(text[a:b]) or hm(text), said))
+    return out
+
+
+def _nm_only_day(part):
+    """a piece between commas that says nothing but a day or a time: «во вторник», «29.12», «в 12:30»"""
+    for rx in (NM_REL, NM_IN, NM_WDAY, NM_ABBR, NM_DMON, NM_HM): part = rx.sub(" ", part)
+    part = NM_BARE.sub(" ", part.strip())
+    return not re.search(r"[а-яёa-z]{3,}", part)
+
+
+def _nm_job_at(times, work, days=(), now=None):
+    """a job of the schedule that keeps this promise → (its time, now), else None. No day named — the next run of an enabled
+    job is at one of these times. Days named — on each of them some job comes at one of these times."""
     import datetime as _d
     try: jobs = json.load(open(os.path.join(work, "schedule", "jobs.json"), encoding="utf-8")).get("jobs") or []
     except (OSError, ValueError, AttributeError): return None
-    for j in jobs:
-        if not isinstance(j, dict) or j.get("enabled") is False or not j.get("id"): continue
-        got, err = _nm_job(str(j["id"]), work)
-        if err or (got[0].hour, got[0].minute) not in times: continue
-        if j.get("at") and day is not None and (got[0].date() - got[1].date()).days != day: continue
-        return got
-    return None
+    names = [str(j["id"]) for j in jobs if isinstance(j, dict) and j.get("enabled") is not False and j.get("id")]
+    if not days:
+        return next((got for got, err in (_nm_job(i, work) for i in names) if not err and (got[0].hour, got[0].minute) in times), None)
+    found = None
+    for dates in days:
+        found = None
+        for when in [_d.datetime(d.year, d.month, d.day, h, k, tzinfo=now.tzinfo) for d in dates for h, k in sorted(times) if h < 24 and k < 60]:
+            found = next((got for got, err in (_nm_job(i, work, when) for i in names) if not err and got[0] == when), None)
+            if found: break
+        if not found: return None
+    return found
 
 
 def next_move_people(body, a, work):
@@ -480,11 +573,15 @@ def next_move_people(body, a, work):
     planner = bool(mark) and _nm_form(mine) == 2
     if planner: out += nm_planner(mine, work)      # the two lines are not required here — but once written, «стоит в Планировщике» must be true
     if nm_promise(body) and not planner:
-        hm = {(int(h), int(mi)) for h, mi in re.findall(r"\b(\d{1,2})[:.](\d{2})\b", body)}
-        job = _nm_job_at(hm, work, _nm_day(body)) if hm else None
-        if not job or _nm_alive(work, job[1]):
-            out.append("в ответе обещание со временем, а задачи Планировщика на это время нет — скажите без времени («вернусь с результатом, "
-                       "как будет готово») или сначала поставьте задачу (mila_cron.py add)")
+        now = _nm_clock(work)[1]; dead = _nm_alive(work, now)
+        for hm, days in _nm_promises(body, now) or [(set(), [])]:
+            if not dead and _nm_job_at(hm, work, days, now): continue
+            other = None if dead or not days else _nm_job_at(hm, work)
+            if other: out.append("в ответе обещание со временем, а задача Планировщика на этот час стоит на другой день: ближайший срок — %s. "
+                                 "Назовите её день или поставьте задачу на обещанный (mila_cron.py add)" % other[0].strftime("%d.%m %H:%M"))
+            else: out.append("в ответе обещание со временем, а задачи Планировщика на это время нет — скажите без времени («вернусь с результатом, "
+                             "как будет готово») или сначала поставьте задачу (mila_cron.py add)")
+            break
     choices = [b for row in (a.get("buttons") or []) if isinstance(row, list) for b in row if isinstance(b, dict) and b.get("choice")]
     if choices and a.get("multi") is not True:
         if not 2 <= len(choices) <= 3: out.append("кнопок-шагов — 2–3 (сейчас %d); первая — рекомендуемая" % len(choices))

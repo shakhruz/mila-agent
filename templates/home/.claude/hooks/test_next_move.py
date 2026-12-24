@@ -254,6 +254,52 @@ rasp(odin(T12, "разовый отчёт")); chk("«стоит в Планир�
 rasp(odin(NOW - dt.timedelta(hours=1), "разовый отчёт")); chk("«стоит в Планировщике» о прошедшей разовой — отказ, сказано почему", guard(ans(P("«разовый отчёт», придёт сегодня в 09:00."))), True, "уже прошла")
 n += 1; good = len(notes()) == fb; ok += good; print(("✅ " if good else "❌ ") + "за все пробы с разовыми и битыми задачами проверка ни разу не упала (next-move-fail.jsonl не вырос)" + ("" if good else "  ← %s" % notes()[fb:]))
 json.dump(jobs, open(J, "w"), ensure_ascii=False)
+# ── the day a promise names (24.12): «во вторник в 12:30» while the weekly job stands on Sunday went out — a repeating job was checked by its hour only
+X, Y = NOW + dt.timedelta(days=3), NOW + dt.timedelta(days=5)      # the job's day and another one; both are within the week
+WD = lambda t: ("во " if t.weekday() == 1 else "в ") + DAYS[t.weekday()]; DAT = ("понедельнику", "вторнику", "среде", "четвергу", "пятнице", "субботе", "воскресенью")
+MON = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+dm, dmon = (lambda t: t.strftime("%d.%m")), (lambda t: "%d %s" % (t.day, MON[t.month - 1])); DR = "стоит на другой день"
+def week(t, i="nedelnaya", hm="30 12"): return {"id": i, "cron": "%s * * %d" % (hm, t.isoweekday() % 7), "text": "x", "enabled": True, "expires": None}
+rasp(week(X)); fb2 = len(notes())
+for c in ("-1002", "111"):
+    w = "клиент: " if c == "-1002" else "владелец: "; g = lambda t: guard(t, None, chat=c)
+    chk(w + "задача раз в неделю, обещан её день — уходит", g("Пришлю отчёт %s в 12:30." % WD(X)), False)
+    chk(w + "обещан чужой день недели — отказ, назван её срок", g("Пришлю отчёт %s в 12:30." % WD(Y)), True, X.strftime("%d.%m 12:30")); chk(w + "   и сказано почему", g("Пришлю отчёт %s в 12:30." % WD(Y)), True, DR)
+g = lambda t: guard(t, None, chat=C)
+for name, good in (("день после времени", "Пришлю отчёт в 12:30 {wd}."), ("день перед глаголом", "{Wd} пришлю отчёт в 12:30."), ("день и дата перед глаголом через запятые", "{Wd}, {dm}, пришлю в 12:30."), ("дата цифрами", "Пришлю {dm} в 12:30."),
+                   ("дата цифрами с годом", "Пришлю {dm}.{y} в 12:30."), ("дата после времени", "Пришлю в 12:30 {dm}."), ("дата словом", "Пришлю {dmon} в 12:30."), ("«к среде, 12:30»", "Пришлю к {dat}, к 12:30."), ("«в ближайший»", "Пришлю в 12:30 в ближайш. {day}."),
+                   ("через N дней", "Пришлю через {n} дня в 12:30."), ("через N дней словом", "Пришлю через {nw} в 12:30."), ("день отдельным куском", "Пришлю отчёт в 12:30, {wd}."), ("по-английски", "I will send it on {en} at 12:30."), ("«каждый»", "Пришлю в 12:30 {ev} сводку."), ("сокращением", "Пришлю в {ab} в 12:30."), ("дата с экранированием", "Пришлю {dme} в 12:30\\."), ("время через точку", "Пришлю {wd} в 12.30.")):
+    def f(t, n, nw): return good.replace("ближайш.", "ближайшую" if DAYS[t.weekday()][-1] == "у" else "ближайшее" if t.weekday() == 6 else "ближайший").format(wd=WD(t), Wd=WD(t).capitalize(), dm=dm(t), y=t.year, dmon=dmon(t), dat=DAT[t.weekday()], day=DAYS[t.weekday()], n=n, nw=nw, en=t.strftime("%A"), dme=t.strftime("%d\\.%m"),
+                                    ab="пн вт ср чт пт сб вс".split()[t.weekday()], ev=("каждую " if DAYS[t.weekday()][-1] == "у" else "каждое " if t.weekday() == 6 else "каждый ") + DAYS[t.weekday()])
+    chk("день обещания, %s: свой — уходит" % name, g(f(X, 3, "три дня")), False); chk("   чужой — отказ", g(f(Y, 4, "пять дней")), True, DR)
+chk("«Пришлю 29.12 в …» без задачи на это время — обещание, отказ (точка в дате прятала его)", g("Пришлю %s в 11:45." % dm(X)), True, NET)
+for t, bad in ((X, False), (Y, True)): chk("день обещания жирным, MarkdownV2: %s" % ("чужой — отказ" if bad else "свой — уходит"), guard("Пришлю в *%s* в *12:30*\\." % DAYS[t.weekday()], None, chat=C, format="markdownv2"), bad, DR if bad else "")
+chk("«через 1 день» — это завтра, отказ", g("Пришлю через 1 день в 12:30."), True, DR)
+chk("«завтра» при задаче раз в неделю на другой день — отказ", g("Пришлю отчёт завтра в 12:30."), True, DR)
+chk("день не назван — как раньше, уходит", g("Пришлю отчёт в 12:30."), False)
+chk("день назван в соседнем предложении — не день обещания, уходит", g("%s встреча. Напомню в 12:30." % WD(Y).capitalize()), False)
+for t in ("Пришлю отчёт за %s в 12:30." % DAYS[Y.weekday()], "Пришлю план на %s в 12:30." % DAYS[Y.weekday()], "Пришлю план на завтра в 12:30.", "Пришлю отчёт с %s в 12:30." % dm(NOW - dt.timedelta(days=4)), "Пришлю итоги встречи %s в 12:30." % dm(NOW - dt.timedelta(days=4)), "Пришлю в среднем к 12:30.", "Пришлю в 12:30 файл svod_%s.pdf." % dm(Y), "Напомню в 12:30 о файле %s.pdf." % dm(Y), "Созвон %s, а сводку пришлю в 12:30." % WD(Y)):
+    chk("день относится к делу, а не к обещанию — уходит: " + t[:24], g(t), False)
+chk("день недели и дата разошлись — отказ", g("Пришлю %s, %s, в 12:30." % (WD(X), dm(Y))), True, DR)
+chk("два дня, задача на один — отказ", g("Пришлю %s и %s в 12:30." % (WD(X), WD(Y))), True, DR); chk("два обещания: первое верное, у второго чужой день — отказ", g("Пришлю отчёт %s в 12:30. Напомню %s в 12:30." % (WD(X), WD(Y))), True, DR)
+chk("часа в предложении нет, он назван в соседнем — уходит", g("Пришлю отчёт %s к обеду. Ждите в 12:30." % WD(X)), False)
+chk("чужое время рядом не прикрывает: обещано на 12:30 чужого дня, встреча в 09:00 — отказ", g("Пришлю отчёт %s в 12:30. Встреча в 09:00." % WD(Y)), True, DR)
+rasp(week(X), week(Y, "vtoraya")); chk("два дня, на каждый своя задача — уходит", g("Пришлю %s и %s в 12:30." % (WD(X), WD(Y))), False)
+rasp(week(NOW, hm="0 8")); chk("«через неделю» — та же неделя вперёд, уходит", g("Пришлю через неделю в 08:00."), False); chk("сегодня это время уже прошло — отказ", g("Пришлю сегодня в 08:00."), True, DR); chk("   день недели сегодняшний — это через неделю, уходит", g("Пришлю %s в 08:00." % WD(NOW)), False)
+rasp(dict(week(X), expires=(NOW + dt.timedelta(days=1)).date().isoformat())); chk("к обещанному дню задача истечёт — отказ", g("Пришлю отчёт %s в 12:30." % WD(X)), True, NET)
+rasp({"id": "dva", "cron": "0 12,16 * * *", "text": "x", "enabled": True}); chk("задача дважды в день: обещан второй час завтра — уходит", g("Пришлю завтра в 16:00."), False)
+D10 = NOW + dt.timedelta(days=10); rasp(odin(D10.replace(hour=12, minute=30), expires=None)); chk("разовая через десять дней, назван только день недели (ближайший — раньше) — отказ", g("Пришлю %s в 12:30." % WD(D10)), True, DR); chk("   названа её дата — уходит", g("Пришлю %s в 12:30." % dmon(D10)), False)
+rasp(week(X)); no_beats(); chk("свой день, но Планировщик не работает — отказ", g("Пришлю отчёт %s в 12:30." % WD(X)), True, NET); beat()
+WP = lambda t: guard(ans(P("«nedelnaya», придёт %s в 12:30." % t)))
+chk("«Мой ход»: дата верная — уходит", WP(dm(X)), False); chk("   дата чужая — отказ", WP(dm(Y)), True, "дата в «Моём ходе»"); chk("   дата словом чужая — отказ", WP(dmon(Y)), True, "дата в «Моём ходе»")
+rasp(week(X, "сводка %s" % dm(Y))); chk("   дата в имени задачи — не срок, уходит", guard(ans(P("«сводка %s», придёт %s в 12:30." % (dm(Y), WD(X))))), False)
+env["MILA_CRON_NOW"] = "2026-12-24T10:00:00+05:00"; beat(); rasp({"id": "god", "cron": "30 12 5 1 *", "text": "x", "enabled": True})      # the edge of the year needs its own clock
+chk("в декабре «05.01» — это январь следующего года, уходит", g("Пришлю 05.01 в 12:30."), False); chk("   «06.01» — отказ", g("Пришлю 06.01 в 12:30."), True, DR)
+rasp({"id": "rano", "cron": "1 5 * * *", "text": "x", "enabled": True}); chk("дата «05.01» — не час 05:01: задача на 05:01 обещание на 12:30 не держит — отказ", g("Пришлю 05.01 в 12:30."), True, NET)
+rasp(week(X, hm="10 12")); chk("«в 12.10» рядом с другим временем — час, а не 12 октября: уходит", g("Пришлю в 12.10, а созвон в 14:00."), False)
+env["MILA_CRON_NOW"] = NOW.isoformat(); beat()
+n += 1; good = len(notes()) == fb2; ok += good; print(("✅ " if good else "❌ ") + "за пробы дня проверка ни разу не упала" + ("" if good else "  ← %s" % notes()[fb2:]))
+json.dump(jobs, open(J, "w"), ensure_ascii=False)
 # OWNER_ID is not set: the only person in allowFrom is the owner — the rule stays for them
 OWNERLESS = {k: v for k, v in env.items() if k != "OWNER_ID"}
 os.remove(os.path.join(home, ".claude", "hooks", "internal-chats.json"))
