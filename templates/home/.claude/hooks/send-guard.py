@@ -366,8 +366,11 @@ NM_FORMS = ((1, r"делаю сейчас|doing now|hozir qilyapman"), (2, r"с�
             (3, r"ничего не запущено|nothing is running|hech narsa ishga tushmagan"))
 # a promise with a time, in the first person and in the future: «пришлю завтра», «напомню в 18:00», «вернусь через час»
 # (the dot inside «29.12» does not end the sentence: «пришлю 29.12 в 12:30» is a promise)
-NM_PROMISE = re.compile(r"(?i)(?<![а-яёa-z])(?:пришлю|напомню|вернусь|сделаю|отправлю|подготовлю|напишу|покажу|отвечу|i(?:'ll| will) (?:send|remind|be back|do))(?![а-яё])"
+NM_VERB = r"(?<![а-яёa-z])(?:пришлю|напомню|вернусь|сделаю|отправлю|подготовлю|напишу|покажу|отвечу|i(?:'ll| will) (?:send|remind|be back|do))(?![а-яё])"
+NM_PROMISE = re.compile(r"(?i)" + NM_VERB +
                         r"(?:[^.\n!?]|(?<=\d)\.(?=\d)){0,60}?(?:завтра|послезавтра|сегодня в|вечером|утром|к вечеру|к утру|к обеду|[вк] \d{1,2}[:.]\d{2}|через (?:\d+ ?|пол|пару |несколько )?(?:минут|час|дн|день|недел)|tomorrow|at \d{1,2}[:.]\d{2}|in \d+ ?(?:min|hour|day))")
+# the hour before the verb: «в среду в 12:30 пришлю отчёт» (a comma between them is another matter: «встреча в 15:00, пришлю ссылку»)
+NM_AHEAD = re.compile(r"(?i)(?<![а-яёa-z])(?:в|к|at|by) \d{1,2}[:.]\d{2} (?:(?:я|вам|вас|тебе) )*(?P<verb>" + NM_VERB + ")")
 # a fork is not a promise of a time: to «when?» I answer «примерно час-два» (canon BEZ-SROKOV) — «примерно/около» and a range
 NM_FORK = re.compile(r"(?i)(?:примерно|около|ориентировочно|approximately|about|roughly)\s[^.\n!?]{0,25}?"
                      r"(?:час-два|день-два|минуту-две|пар[уы] (?:минут|часов|дней)|\d+\s?[–—-]\s?\d+\s?(?:минут|час|дн|min|hour|day)|an hour or two|a day or two)")
@@ -381,7 +384,7 @@ def _nm_plain(text):
 def nm_promise(text):
     """a promise with a time that is not a fork → True. The forks are cut out first: what is left of the text must hold no
     promise with a time — a fork does not cover an exact time next to it («…примерно через час-два, а договор — завтра в 10:00»)."""
-    return NM_PROMISE.search(_nm_plain(text)) is not None
+    text = re.sub(r"[ \t\u00a0]+", " ", _nm_plain(text)); return (NM_PROMISE.search(text) or NM_AHEAD.search(text)) is not None
 
 
 NM_EMPTY_BTN = re.compile(r"(?i)^\W*(?:принято|понятно|понял[аи]?|ок|ok|хорошо|спасибо|подробнее|ясно|got it|thanks|more|details)\W*$")
@@ -389,19 +392,29 @@ NM_DAYS = ("понедельник", "вторник", "сред", "четвер
 
 
 # the day a promise names. «за вторник», «план на завтра», «с 20.12» are about the matter, not the day of the promise
-NM_NOT = r"(?<!за )(?<!на )(?<!от )(?<!про )(?<!до )(?<!с )(?<!со )(?<!после )(?<!for )"
-NM_REL = re.compile(NM_NOT + r"(?<![а-яёa-z])(послезавтра|завтра|сегодня|tomorrow|today)(?![а-яёa-z])")
+NM_ABOUT = r"(?<![а-яёa-z])(?:за|на|от|про|до|с|со|после|for) "
+NM_REL = re.compile(r"(?<![а-яёa-z])(послезавтра|завтра|сегодня|tomorrow|today)(?![а-яёa-z])")
 NM_IN = re.compile(r"(?<![а-яё])через (\d+|два|две|три|четыре|пять|шесть|семь|десять)? ?(дн|ден|недел)")
 NM_NUM = {"два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "десять": 10}
 NM_WD = r"(понедельник|вторник|сред|четверг|пятниц|суббот|воскресен|monday|tuesday|wednesday|thursday|friday|saturday|sunday)ь?[а-яё]{0,2}(?![а-яёa-z])"
 NM_WDAY = re.compile(r"(?<![а-яёa-z])(?:во?|ко?|по|кажд[а-яё]+|утром|вечером|on|by|next|this|every) (?:(эт|ближайш|следующ)[а-яё]* )?" + NM_WD)
+NM_WD_ABOUT = re.compile("(" + NM_ABOUT + ")" + NM_WD)
 NM_ABBR = re.compile(r"(?<![а-яёa-z])(?:во?|к|по) (пн|вт|ср|чт|пт|сб|вс)(?![а-яёa-z])")
-NM_BARE = re.compile(r"^" + NM_WD)
+NM_BARE = re.compile(r"(?:^|(?<=, )|(?<=\())" + NM_WD + r"(?=[,;.)!?]| [\uf000-\uf7ff]|$)")
 NM_EN = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 NM_MON = ("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
-NM_DM = re.compile(NM_NOT + r"(?<![\d.:_])(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?(?![\d:]|\.[\da-z])")
-NM_DMON = re.compile(NM_NOT + r"(?<![\d.:])(\d{1,2})(?:-?го)? (янв|фев|мар(?=т)|апр|мая|июн|июл|авг|сен|окт|ноя|дек)[а-яё]*")
-NM_CUT = re.compile(r"[,;()—–]| - ")
+NM_DM = re.compile(r"(?<![\d.:_])(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?(?![\d:]|\.[\da-z])")
+NM_DMON = re.compile(r"(?<![\d.:])(\d{1,2})(?:-?го)? (янв|фев|мар(?=т)|апр|мая|июн|июл|авг|сен|окт|ноя|дек)[а-яё]*")
+# in the marked text one sign stands for one day: E000… — tomorrow or today, E800… — another day in words, F000… — a date,
+# F8FE — a day that is about the matter
+NM_DAY1 = r"(?:(?:в|к) )?[\ue000-\uf7ff]"
+NM_CHAIN = NM_DAY1 + r"(?:, " + NM_DAY1 + r"| [\uf000-\uf7ff])*(?:,? (?:утром|днём|днем|вечером|ночью|morning|evening))?"      # «во вторник, 29.12, утром»
+NM_AT = r"(?:в|к|at|by) (?:\d{1,2}[:.]\d{2}(?!\d)|обеду|вечеру|утру)"
+NM_UNIT = (r"(?<![а-яёa-z])(?:" + NM_CHAIN + r",? " + NM_AT + "|" + NM_AT + r"(?: " + NM_CHAIN + r"(?!,? " + NM_AT + r")|, " + NM_CHAIN + r"(?=[,;.)!?]|$))?)")
+NM_HOURS = re.compile(NM_UNIT + r"(?:,? (?:и|and)(?: \w+){0,2} " + NM_UNIT + r")*")      # «завтра в 10:00 и в понедельник в 12:30» is one promise
+NM_AFTER_VERB = re.compile(NM_VERB + r"(?: (?:вам|вас|тебе|его|её|их|it|you))? (" + NM_CHAIN + ")")
+NM_PIECE = re.compile(r"(?:^[^\w\ue000-\uf8ff]*|[,;:(—–] ?| - )(?:(?:а|и|но|то|тогда) )*(" + NM_CHAIN + r"),?(?: (?:я|вам|вас|тебе))* ?$")
+NM_HOUR_BEFORE = re.compile(r"(?:" + NM_CHAIN + r",? )?" + NM_AT + r"(?: (?:я|вам|вас|тебе))* ?$")
 NM_HM = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
 
 
@@ -475,73 +488,85 @@ def nm_planner(mine, work):
             day = next((i for i, w in enumerate(NM_DAYS) if w in low), None)
             if day is not None and day != nxt.weekday(): out.append("день недели в «Моём ходе» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
             bare = low.replace(m.group(0).lower(), " ")      # the name of the job may hold a date of its own
-            dates = [d for ds in _nm_days(" ".join("%s.%s" % x[:2] for x in _nm_dm(bare)) + " " + " ".join(x.group(0) for x in NM_DMON.finditer(bare)), now) for d in ds]
+            dates = [d for ds in (v for k, v in _nm_mark(bare, now)[1].items() if k >= "\uf000") for d in ds]
             if dates and nxt.date() not in dates: out.append("дата в «Моём ходе» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
             if "завтра" in low and (nxt.date() - now.date()).days != 1: out.append("«завтра» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
             if "сегодня" in low and nxt.date() != now.date(): out.append("«сегодня» не совпадает с расписанием: ближайший срок — %s" % nxt.strftime("%d.%m %H:%M"))
     return out
 
 
-def _nm_days(text, now, bare=False):
-    """the days named in a piece of a promise → [the dates each of them may mean]; bare — «вторник» without «во» counts too"""
+def _nm_mark(text, now):
+    """(the text with every day in it replaced by one sign, {the sign: the dates it may mean}). A date gone by and a date that
+    does not exist become F8FE: they are neither a day of the promise nor an hour."""
     import datetime as _d
-    today, out = now.date(), []; plus = lambda i: today + _d.timedelta(days=i)
-    for m in NM_REL.finditer(text): out.append([plus({"послезавтра": 2, "завтра": 1, "tomorrow": 1}.get(m.group(1), 0))])
-    for m in NM_IN.finditer(text):
+    today, days = now.date(), {}; plus = lambda i: today + _d.timedelta(days=i)
+    about = lambda m: re.search(NM_ABOUT + "$", m.string[max(0, m.start() - 8):m.start()]) is not None
+    def put(dates, base=0xE800):
+        k = chr(base + len(days)); days[k] = dates; return k
+    def rel(m): return "\uf8fe" if about(m) else put([plus({"послезавтра": 2, "завтра": 1, "tomorrow": 1}.get(m.group(1), 0))], 0xE000)
+    def later(m):
         k = m.group(1) or ("1" if m.group(2) == "недел" else "")
-        if k: out.append([plus(min(NM_NUM.get(k) or int(k), 999) * (7 if m.group(2) == "недел" else 1))])
-    wd = [(m.group(1), m.group(2)) for m in NM_WDAY.finditer(text)] or [("", m.group(1)) for m in [NM_BARE.search(text)] if bare and m]
-    wd += [("", NM_DAYS["пн вт ср чт пт сб вс".split().index(m.group(1))]) for m in NM_ABBR.finditer(text)]
-    for which, w in wd:
+        return put([plus(min(NM_NUM.get(k) or int(k), 999) * (7 if m.group(2) == "недел" else 1))]) if k else m.group(0)
+    def week(w, which=""):
         i = NM_EN.index(w) if w in NM_EN else NM_DAYS.index(w)
-        out.append([d for d in map(plus, range(14 if which == "следующ" else 8)) if d.weekday() == i])
-    dates = [(int(d), int(mo), y) for d, mo, y in _nm_dm(text)] + [(int(m.group(1)), NM_MON.index(m.group(2)) + 1, "") for m in NM_DMON.finditer(text)]
-    for d, mo, y in dates:
+        return put([d for d in map(plus, range(14 if which == "следующ" else 8)) if d.weekday() == i])
+    def date(m, d, mo, y=""):
+        if about(m): return "\uf8fe"
         try: day = _d.date(int(y) % 100 + 2000 if y else today.year, mo, d)
-        except ValueError: continue
+        except ValueError: return "\uf8fe"
         if not y and (today - day).days > 180:       # «05.01» said in December is the next January
             try: day = day.replace(year=day.year + 1)
-            except ValueError: continue
-        if day >= today: out.append([day])      # a date gone by is what the answer is about, not the day of the promise
-    return out
-
-
-def _nm_dm(text):
-    """dates written «29.12»: (day, month, year or ""). «в 12.10» is a time, and so is «12.10» when no other time stands beside it"""
-    out = []
-    for m in NM_DM.finditer(text):
+            except ValueError: return "\uf8fe"
+        return put([day], 0xF000) if day >= today else "\uf8fe"
+    def dm(m):      # «в 12.10» is a time, and so is «12.10» when no other time stands beside it
         d, mo, y = m.groups()
-        if not (1 <= int(mo) <= 12 and 1 <= int(d) <= 31): continue
-        rest = text[:m.start()] + " " + text[m.end():]
-        if y or int(d) > 23 or (not re.search(r"(?<![а-яёa-z])(?:в|at) $", text[:m.start()]) and any(int(h) < 24 and int(k) < 60 for h, k in NM_HM.findall(rest))): out.append((d, mo, y or ""))
-    return out
+        if not (1 <= int(mo) <= 12 and 1 <= int(d) <= 31): return m.group(0)
+        beside = any(not m.start() <= h < m.end() for h in hours)
+        if y or int(d) > 23 or (beside and not re.search(r"(?<![а-яёa-z])(?:в|at) $", m.string[max(0, m.start() - 4):m.start()])): return date(m, int(d), int(mo), y or "")
+        return m.group(0)
+    text = NM_IN.sub(later, NM_REL.sub(rel, text))
+    text = NM_WD_ABOUT.sub("\\1\uf8fe", text)
+    text = NM_WDAY.sub(lambda m: week(m.group(2), m.group(1)), text)
+    text = NM_ABBR.sub(lambda m: week(NM_DAYS["пн вт ср чт пт сб вс".split().index(m.group(1))]), text)
+    text = NM_DMON.sub(lambda m: date(m, int(m.group(1)), NM_MON.index(m.group(2)) + 1), text)
+    hours = [m.start() for m in NM_HM.finditer(text) if int(m.group(1)) < 24 and int(m.group(2)) < 60][:3]
+    text = NM_DM.sub(dm, text)
+    text = NM_BARE.sub(lambda m: week(m.group(1)), text)
+    return re.sub(r"\uf8fe(?:,? [\uf000-\uf7ff]| и [\ue000-\uf7ff])+", "\uf8fe", text), days      # «на субботу, 26.12, …», «на 29.12, 30.12 и 31.12»
 
 
 def _nm_promises(body, now):
-    """every promise with a time → (its times {(hour, minute)}, its days as in _nm_days). The day is looked for where the
-    promise is: from the verb to the time and what follows it, then in the words before the verb — in the same sentence only
-    («Завтра встреча. Напомню в 12:30.» names no day). The times are those of the sentence; when it has none — of the answer."""
+    """every promise with a time → its readings, each of them [(times {(hour, minute)}, days [[dates]…])…]: the promise stands
+    when all the pairs of one reading do («завтра в 10:00 и в понедельник в 12:30» — two pairs).
+    A day is the day of the promise only where a person hears it so: beside the hour («в среду в 12:30», «в 12:30 в среду»), right
+    after the verb («пришлю в среду отчёт») or as a piece of its own before it («В среду пришлю»). Any other day in the sentence is
+    about the matter («приглашение на встречу в среду»), save «завтра / сегодня» between the verb and the time. Two hours in one
+    sentence are two readings («напомню о встрече в среду в 15:00 сегодня в 12:30»). No hour in the sentence — those of the answer."""
     text = re.sub(r"[ \t\u00a0]+", " ", _nm_plain(body)).lower(); out = []
-    hm = lambda t: {(int(h), int(k)) for h, k in NM_HM.findall(t)} - {(int(d), int(mo)) for d, mo, _y in _nm_dm(t)}
+    hm = lambda t: {(int(h), int(k)) for h, k in NM_HM.findall(t)}
     ends = [0] + [m.end() for m in re.finditer(r"[\n!?]|\.(?![\da-zа-яё])", text)] + [len(text)]
-    for m in NM_PROMISE.finditer(text):
-        a = max(e for e in ends if e <= m.start()); b = min(e for e in ends if e >= m.end())
-        tail, head = NM_CUT.split(text[m.end():b]), NM_CUT.split(text[a:m.start()])
-        near = lambda parts: [p.strip() for p in parts if _nm_only_day(p)]
-        said = _nm_days(m.group(0), now) or _nm_days(tail[0], now)
-        for p in near(tail[1:]): said += _nm_days(p, now, True)
-        if not said:
-            said = _nm_days(head[-1].strip(), now, True)
-            for p in near(head[:-1]): said += _nm_days(p, now, True)
-        out.append((hm(text[a:b]) or hm(text), said))
+    said = {m.start("verb"): "" for m in NM_AHEAD.finditer(text)}; said.update({m.start(): m.group(0) for m in NM_PROMISE.finditer(text)})
+    marked, everywhere = {}, None
+    for at, words in sorted(said.items()):
+        a, b = max(e for e in ends if e <= at), min(e for e in ends if e >= at + len(words) and e > at)
+        if (a, b) not in marked:      # once for a sentence: a sign F8FF stands before every verb of a promise in it
+            verbs = [v for v in sorted(said) if a <= v < b]; cut = [a] + verbs + [b]
+            t, days = _nm_mark("\uf8ff".join(text[x:y] for x, y in zip(cut, cut[1:])), now); marked[a, b] = (verbs, t.split("\uf8ff"), days, hm(t))
+        verbs, parts, days, here = marked[a, b]; i = verbs.index(at)
+        head, tail = parts[i], parts[i + 1].strip()      # up to the neighbouring promise: each has its own words
+        of = lambda x: [days[c] for c in x if c in days]
+        near = NM_AFTER_VERB.match(tail) or NM_PIECE.search(head); base = of(near.group(1)) if near else []
+        rel = [v for k, v in _nm_mark(words, now)[1].items() if k < "\ue800"]
+        if not here and everywhere is None: everywhere = hm(_nm_mark(text, now)[0])
+        rest = lambda x="": hm(x) or here or everywhere
+        ahead = NM_HOUR_BEFORE.search(head); reads, last = [], base
+        for x in ([ahead.group(0)] if ahead else []) + [m.group(0) for m in NM_HOURS.finditer(tail)]:
+            pairs = []
+            for u in re.finditer(NM_UNIT, x):
+                own = of(u.group(0)); last = (base + own if own and not reads and not pairs else own) or last; pairs.append((rest(u.group(0)), last or rel))
+            reads.append(pairs)
+        out.append(reads or [[(rest(), base or rel)]])
     return out
-
-
-def _nm_only_day(part):
-    """a piece between commas that says nothing but a day or a time: «во вторник», «29.12», «в 12:30»"""
-    for rx in (NM_REL, NM_IN, NM_WDAY, NM_ABBR, NM_DMON, NM_HM): part = rx.sub(" ", part)
-    part = NM_BARE.sub(" ", part.strip())
-    return not re.search(r"[а-яёa-z]{3,}", part)
 
 
 def _nm_job_at(times, work, days=(), now=None):
@@ -573,10 +598,14 @@ def next_move_people(body, a, work):
     planner = bool(mark) and _nm_form(mine) == 2
     if planner: out += nm_planner(mine, work)      # the two lines are not required here — but once written, «стоит в Планировщике» must be true
     if nm_promise(body) and not planner:
-        now = _nm_clock(work)[1]; dead = _nm_alive(work, now)
-        for hm, days in _nm_promises(body, now) or [(set(), [])]:
-            if not dead and _nm_job_at(hm, work, days, now): continue
-            other = None if dead or not days else _nm_job_at(hm, work)
+        now = _nm_clock(work)[1]; dead = _nm_alive(work, now); known = {}
+        def stands(hm, days):      # the same hour and day is looked up in the schedule once
+            k = (frozenset(hm), repr(days))
+            if k not in known: known[k] = _nm_job_at(hm, work, days, now)
+            return known[k]
+        for reads in _nm_promises(body, now) or [[]]:
+            if not dead and any(all(stands(hm, days) for hm, days in pairs) for pairs in reads): continue
+            other = None if dead else next((j for j in (stands(hm, ()) for pairs in reads for hm, days in pairs if days) if j), None)
             if other: out.append("в ответе обещание со временем, а задача Планировщика на этот час стоит на другой день: ближайший срок — %s. "
                                  "Назовите её день или поставьте задачу на обещанный (mila_cron.py add)" % other[0].strftime("%d.%m %H:%M"))
             else: out.append("в ответе обещание со временем, а задачи Планировщика на это время нет — скажите без времени («вернусь с результатом, "
