@@ -14,6 +14,15 @@ decision=block с причиной — Claude продолжает ход и о�
 import json
 import sys
 
+NUZHNY = (b"<channel", b"telegram__reply", b"[[silent]]")
+
+
+def stroki(path):
+    """Журнал сессии вырастает до сотен МБ; целиком в памяти это 1,5–2 ГБ на каждый ход, и система убивает соседние процессы.
+    Читаем построчно, держим только строки, по которым решаем: входящее, вызов reply, метка тишины. Порядок строк тот же, файл просмотрен весь."""
+    with open(path, "rb") as f:
+        return [ln.decode("utf-8", "replace") for ln in f if any(x in ln for x in NUZHNY)]
+
 
 def _incoming(r):
     """Текст входящего записи транскрипта или None.: сообщение, пришедшее посреди хода,
@@ -38,7 +47,7 @@ def main():
         return 0
     path = data.get("transcript_path") or ""
     try:
-        lines = open(path, encoding="utf-8").read().splitlines()
+        lines = stroki(path)
     except Exception:
         return 0
     last_channel_idx = -1
@@ -121,7 +130,7 @@ def main():
         try:
             import time as _t
             _t.sleep(0.4)
-            for ln in open(path, encoding="utf-8").read().splitlines()[last_channel_idx:]:
+            for ln in stroki(path)[last_channel_idx:]:
                 try:
                     r3 = json.loads(ln)
                 except Exception:
