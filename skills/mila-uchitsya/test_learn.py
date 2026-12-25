@@ -92,5 +92,21 @@ chk("та же тема через 3 дня — черновика нет", (lam
 L.now = lambda: at(11, 9); chk("через 8 дней — снова можно", L.review(tr("k", OWN, "не так"))["status"] == "proposed")
 s = L.stats(30); chk("stats: предложено, сохранено, отказано, откат — считаются", s["applied"] == 1 and s["refused"] == 1 and s["rolled_back"] == 1 and s["proposed"] >= 3, s)
 chk("файлы журнала и состояния — 600", all((os.stat(p).st_mode & 0o777) == 0o600 for p in (L.JOURNAL, L.STATE)))
+# журнал сессии бывает в гигабайты: читаю хвост, а не весь файл
+import resource, subprocess
+p = tr("big", OWN, "Не так, запомни: отчёт короче", tools=3); turn = open(p, encoding="utf-8").read(); pad = json.dumps({"type": "user", "message": {"content": "я" * 60000}}, ensure_ascii=False) + "\n"
+with open(p, "w", encoding="utf-8") as f:
+    f.write(json.dumps({"type": "user", "message": {"content": '<channel source="telegram" chat_id="%s" user_id="%s">давнее</channel>' % (OWN, OWN)}}, ensure_ascii=False) + "\n")
+    for _ in range(2500): f.write(pad)                                   # ~300 МБ
+    f.write(turn)
+code = "import resource,sys; sys.path.insert(0,%r); import learn as L; m=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; t=L.last_turn(%r); print(len(t), len(L.tool_calls(t)), (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss-m)//1024)" % (H, p)
+n_, tools_, mb = map(int, subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.split())
+chk("журнал в 300 МБ: последний ход найден, памяти меньше 60 МБ", n_ == 2 and tools_ == 3 and mb < 60, (n_, tools_, mb))
+rows = L.last_turn(p); chk("старый ход в последний не попал", "давнее" not in json.dumps(rows, ensure_ascii=False) and "короче" in rows[0]["message"]["content"])
+with open(p, "w", encoding="utf-8") as f: f.write(pad + turn); f.write(pad * 50)                      # ход длиннее первого хвоста
+rows = L.last_turn(p); chk("ход длиннее 4 МБ — найден целиком", len(rows) == 52 and "короче" in rows[0]["message"]["content"], len(rows))
+with open(p, "w", encoding="utf-8") as f: f.write(turn); f.write(pad * 50)
+chk("ход длиннее обоих хвостов — берёт, что вошло, не падает", 0 < len(L.last_turn(p, (1 << 20, 2 << 20))) < 50)
+open(p, "w").write('[1]\nнет\n{"type":"user","message":null}\n'); chk("странные строки не роняют", len(L.last_turn(p)) == 1 and L.last_turn(p + ".net") == [])
 import shutil; shutil.rmtree(T, ignore_errors=True)
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

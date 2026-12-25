@@ -93,23 +93,32 @@ def pd_mask(text):
 
 
 # ── the turn ─────────────────────────────────────────────────────────────────────
-def last_turn(path):
-    """Entries of the last turn: from the last user message that came from a channel to the end."""
+def last_turn(path, tails=(4 << 20, 32 << 20)):
+    """Entries of the last turn: from the last user message that came from a channel to the end. Reads only the tail of the file:
+    a session journal grows to gigabytes, and parsing all of it takes more memory than a small home has. A turn longer than
+    the first tail (pictures) gets the second one; longer still — what fits into it."""
     rows = []
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for ln in f:
-                try:
-                    rows.append(json.loads(ln))
-                except ValueError:
-                    continue
-    except OSError:
-        return []
-    start = 0
-    for i, r in enumerate(rows):
-        if r.get("type") == "user" and isinstance((r.get("message") or {}).get("content"), str) and "<channel" in r["message"]["content"]:
-            start = i
-    return rows[start:]
+    for tail in tails:
+        try:
+            with open(path, "rb") as f:
+                size = f.seek(0, 2); start = max(0, size - tail); f.seek(start); lines = f.read().split(b"\n")
+        except OSError:
+            return []
+        rows = []
+        for ln in lines[1:] if start else lines:   # the first line of a tail is cut
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                rows.append(r)
+        for i in range(len(rows) - 1, -1, -1):
+            c = (rows[i].get("message") or {}).get("content")
+            if rows[i].get("type") == "user" and isinstance(c, str) and "<channel" in c:
+                return rows[i:]
+        if not start:
+            break
+    return rows
 
 
 def messages(turn):
