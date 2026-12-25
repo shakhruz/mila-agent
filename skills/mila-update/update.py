@@ -623,6 +623,15 @@ def required_guards(src):
     return {k for k in r if isinstance(k, str)} if isinstance(r, list) else set()
 
 
+def old_guard_warning(src, left):
+    """A safety guard (guards_required) this update left as it stands: the files are installed and "ok" is true, yet the protection
+    of the release does not work in this home. → one line for the top of the answer, or "" when every safety guard is the release's."""
+    req = required_guards(src)
+    names = sorted(r["name"] for r in left if any(r["dst"].replace(os.sep, "/").endswith("/" + k) for k in req))
+    if not names: return ""
+    return "Сторож безопасности остался прежним: %s. Защита из этого выпуска в доме не действует. Взять его: тот же apply с --take %s" % (", ".join(names), ",".join(names))
+
+
 GUARD_COPIES = os.path.join(STATE, "guards")
 
 
@@ -999,7 +1008,8 @@ def do_apply(src, m, rows, yes, take=(), tag=None, sha_="", channel="", src_labe
           "renamed": {r["name"]: ren[r["name"]] for r in rows if r["name"] in ren and r["cur"] is not None}, "renamed_kept_edit": [r["name"] for r in kept]})
     hooks_left = [r["name"] for r in side if "/hooks/" in r["dst"].replace(os.sep, "/")]
     told = tell_admin_hooks_left(hooks_left, m.get("version"), newdir)
-    return {"ok": True, "version": m.get("version"), "obnovleno": [r["name"] for r in todo if r["cur"] is not None],
+    warn = old_guard_warning(src, side)
+    return {**({"vnimanie": warn} if warn else {}), "ok": True, "version": m.get("version"), "obnovleno": [r["name"] for r in todo if r["cur"] is not None],
             "dobavleno": [r["name"] for r in todo if r["cur"] is None], "vasha_pravka_new_v": newdir if side or kept else "", "backup": b,
             # what stayed as it stands in the home (the owner's edit or a first-compare difference): the new release file lies beside, in new/<tag>/
             "ostavlen_mestnyj": [r["name"] for r in side],
@@ -1539,7 +1549,8 @@ def cmd_nightly(a):
             print(json.dumps(dict(res, status="rolled-back", problems=probs, rollback_ok=rb.returncode == 0), ensure_ascii=False, indent=1)); sys.exit(1)
         jlog({"event": "nightly", "result": "ok", "tag": tag, "health": "ok"})
         res["card"] = deliver_card(card("done", tag, m.get("version"), text), "done", tag)
-        print(json.dumps(dict(res, status="updated", **{k: out.get(k) for k in ("obnovleno", "dobavleno", "backup")}), ensure_ascii=False, indent=1))
+        warn = {"vnimanie": out["vnimanie"]} if out.get("vnimanie") else {}   # a safety guard left old — first here too
+        print(json.dumps({**warn, **dict(res, status="updated", **{k: out.get(k) for k in ("obnovleno", "dobavleno", "backup")})}, ensure_ascii=False, indent=1))
     finally:
         shutil.rmtree(src, ignore_errors=True)
 

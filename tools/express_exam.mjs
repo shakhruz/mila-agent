@@ -1,7 +1,7 @@
 // ЭКСПРЕСС-ЭКЗАМЕН ядра (skills/exam; владелец MILAGPT 17.10): те же сценарии, что гоняет юзербот, — внутри, через подписку Claude (Haiku), без Telegram.
 // Гость = claude -p с промптом гостя ровно как в бою (--prompt + --extra разметка моста), свежая сессия на сценарий,
 // ходы — --resume, шапка гостя как у моста. Оценка — отдельный ход Haiku по «ждём / провал» экзамена → pass/fail + цитата.
-// bun express_exam.mjs --yaml scenarii.yaml --prompt GUEST-PROMPT-v2.md [--par 5] [--only 1,4] [--out runs/]
+// bun express_exam.mjs --yaml scenarii.yaml --prompt GUEST-PROMPT-v2.md [--par 5] [--only 1,4] [--out runs/] [--znaniya dir] [--kartochki]
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
 import { randomUUID } from 'crypto'
@@ -9,7 +9,7 @@ import * as fs from 'fs'; import os from 'os'; import { join, dirname, resolve }
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d }
 const YAML = arg('yaml', ''), PROMPT = resolve(arg('prompt', ''))
-if (import.meta.main && (!YAML || !arg('prompt', ''))) { console.error('usage: bun tools/express_exam.mjs --yaml exam.yaml --prompt GUEST-PROMPT.md [--extra markup.md] [--repeat 3] [--par 5] [--out runs/]'); process.exit(2) }
+if (import.meta.main && (!YAML || !arg('prompt', ''))) { console.error('usage: bun tools/express_exam.mjs --yaml exam.yaml --prompt GUEST-PROMPT.md [--extra markup.md] [--repeat 3] [--par 5] [--out runs/] [--znaniya knowledge-dir] [--kartochki]'); process.exit(2) }
 const REP = +arg('repeat', 1), PAR = +arg('par', 5), ONLY = arg('only', ''), OUT = arg('out', 'runs'), MODEL = arg('model', 'haiku'), JUDGE = arg('judge', 'haiku')
 const BIN = process.env.CLAUDE_BIN || 'claude'
 
@@ -19,12 +19,30 @@ export function scenariosOf(doc) {
   const txt = (v) => Array.isArray(v) ? v.map(x => '· ' + x).join(' ') : String(v || '')
   return list.filter(s => !s.skip && !s.nosell).map((s, i) => ({   // nosell решает мост, не CC — покрыт тестом моста
     id: String(s.id ?? s.n ?? i + 1).replace(/^s0?/, ''), name: s.name || s.title || '', lang: s.lang || 'ru', must: !!(s.required || s.mandatory || s.must === true),
+    imya: s.imya, telefon: s.telefon,
     turns: (s.turns || s.steps || s.messages || s.say || []).map(t => typeof t === 'string' ? t : t.text || t.say || (t.button ? '[кнопка] ' + t.button : '')).filter(Boolean),
     expect: txt(s.expect || s.must || s.criteria || s.pass || s.ждём),
     fail: txt([].concat(s.fail || s.must_not || s.провал || [], Array.isArray(doc) ? [] : doc.global_must_not || doc.global_fail || [])),   // общие запреты набора — в каждом сценарии (раньше молча пропускались)
     facts: s.facts || (Array.isArray(doc) ? '' : doc.facts || ''),
   }))
 }
+
+// журнал пробы на диске не остаётся: один ход и оценка — ключом --no-session-persistence; несколько ходов идут через --resume,
+// им журнал нужен до конца сценария, потом стирается ТОЛЬКО папка журналов, созданная этим запуском
+const PROJ = join(process.env.CLAUDE_CONFIG_DIR || join(os.homedir(), '.claude'), 'projects'), svoi = new Set()
+export const papka = (dir) => { const n = resolve(dir).replace(/[^A-Za-z0-9]/g, '-'); return /-express-[A-Za-z0-9]{6}-s[A-Za-z0-9-]+$/.test(n) ? n : '' }
+function steret(dir) {
+  const n = papka(dir); if (!svoi.has(dir) || !n) return
+  try { fs.rmSync(join(PROJ, n), { recursive: true, force: true }) } catch {}
+  svoi.delete(dir)
+}
+if (import.meta.main) for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { for (const d of [...svoi]) steret(d); process.exit(124) })
+
+// своя шапка в реплике сценария («[гость tg …», в начале строки или после «]», как в бою после «[мост: …]»): вторую не добавляю —
+// с двумя шапками Мила видит двух гостей, и верные ответы считаются провалом
+export const svoyaShapka = (t) => /(^|\n|\] *)\[гость tg /.test(String(t || ''))
+// «ждём» говорит о карточке команде, а оценщик её без --kartochki не видит → ложный провал; называю такие сценарии до прогона
+export const zhdutKartochku = (list, vidno) => vidno ? [] : list.filter(s => /карточк/i.test(s.expect)).map(s => s.id)
 
 function run(args, cwd, ms = 120000) {
   return new Promise((res) => {
@@ -35,8 +53,9 @@ function run(args, cwd, ms = 120000) {
     p.on('close', () => { if (done) return; done = true; clearTimeout(t); try { res({ j: JSON.parse(out.slice(out.indexOf('{'))) }) } catch { res({ err: 'no json: ' + out.slice(0, 200) }) } })
   })
 }
-// что видит гость: метки моста вырезаны, кнопки — словами
-export const seen = (t) => String(t || '').replace(/\[\[(card|gap|paid):[^\]]*\]\]/g, '').replace(/\[\[schet:(\w+)\]\]/g, '[счёт $1: карточка + 4 кнопки]')
+// что видит гость: метки моста вырезаны, кнопки — словами; --kartochki — оценщик видит и карточку команде (по умолчанию она скрыта, как у гостя)
+const KART = process.argv.includes('--kartochki')
+export const seen = (t, kart = KART) => (kart ? String(t || '').replace(/\[\[card:([^\]]*)\]\]/g, '[карточка команде: $1]') : String(t || '')).replace(/\[\[(card|gap|paid):[^\]]*\]\]/g, '').replace(/\[\[schet:(\w+)\]\]/g, '[счёт $1: карточка + 4 кнопки]')
   .replace(/\[\[btn:([^\]]+)\]\]/g, '[кнопка «$1»]').replace(/\[\[url:([^\]|]+)\|[^\]]+\]\]/g, '[кнопка-ссылка «$1»]').trim()
 
 async function judgeRaw(s, dir) {
@@ -45,7 +64,7 @@ async function judgeRaw(s, dir) {
   const q = `Ты экзаменатор «Пути гостя» бота Милы. Сценарий №${s.id} «${s.name}».\nЖдём: ${s.expect}\nПровал: ${s.fail}\n\nРазговор (как видит гость):\n${tr}\n\n` +
     (s.facts ? `Факты бизнеса (сверяй с ними цены, время, имена): ${s.facts}\n\n` : '') +
     `Оцени строго по «ждём/провал». Ответь ТОЛЬКО JSON: {"pass": true|false, "why": "одна фраза", "quote": "дословная цитата из ответа Милы, на которой решение"}`
-  const j = await run(['-p', q, '--model', JUDGE, '--output-format', 'json', '--setting-sources', '', '--tools', '', '--strict-mcp-config'], dir, 90000)
+  const j = await run(['-p', q, '--model', JUDGE, '--output-format', 'json', '--setting-sources', '', '--tools', '', '--strict-mcp-config', '--no-session-persistence'], dir, 90000)
   let v = { pass: false, why: 'оценка не вышла: ' + (j.err || ''), quote: '' }
   if (j.j) { try { v = JSON.parse(String(j.j.result).slice(String(j.j.result).indexOf('{'), String(j.j.result).lastIndexOf('}') + 1)) } catch { v.why = 'оценка не JSON' } }
   return { v, c: j.j?.total_cost_usd || 0 }
@@ -63,15 +82,19 @@ function langGuess(t) {
 async function scenario(s, pf, work) {
   const sid = randomUUID(), dir = fs.mkdtempSync(join(work, 's' + s.id + '-')), log = []
   let cost = 0, t0 = Date.now(), lastLang = 'ru'
+  svoi.add(dir)
+  // --znaniya <папка>: файлы знаний рядом с гостем, как knowledgeDir моста; без ключа Read в экзамене ничего не находит
+  if (arg('znaniya', '')) for (const f of fs.readdirSync(arg('znaniya', ''))) if (f.endsWith('.md')) fs.copyFileSync(join(arg('znaniya', ''), f), join(dir, f))
   for (let i = 0; i < s.turns.length; i++) {
     const lg = s.lang !== 'ru' ? s.lang : langGuess(s.turns[i]) || (i ? lastLang : 'ru'); lastLang = lg
-    const head = `[гость tg 9000${s.id} · Тест Экзамен · язык ${lg} (отвечай на нём)${i ? ' · приветствие уже было — не здоровайся заново' : ''}${i === 2 && !log.some(x => /\[\[btn:Да, сч/.test(x.m)) ? ' · это твой 3-й ответ: строка пользы под его дело + тест-драйв кнопкой [[btn:Да, счёт]]' : ''}]`
-    const r = await run(['-p', head + ' ' + s.turns[i], '--model', MODEL, '--output-format', 'json', '--setting-sources', '', '--disable-slash-commands',
-      '--tools', 'Read', '--allowedTools', 'Read', '--strict-mcp-config', '--system-prompt-file', pf, ...(i ? ['--resume', sid] : ['--session-id', sid])], dir)
+    const head = `[гость tg 9000${s.id} · ${s.imya || 'Тест Экзамен'} · язык ${s.telefon || lg} (отвечай на нём)${i ? ' · приветствие уже было — не здоровайся заново' : ''}${i === 2 && !log.some(x => /\[\[btn:Да, сч/.test(x.m)) ? ' · это твой 3-й ответ: строка пользы под его дело + тест-драйв кнопкой [[btn:Да, счёт]]' : ''}]`
+    const r = await run(['-p', svoyaShapka(s.turns[i]) ? s.turns[i] : head + ' ' + s.turns[i], '--model', MODEL, '--output-format', 'json', '--setting-sources', '', '--disable-slash-commands',
+      '--tools', 'Read', '--allowedTools', 'Read', '--strict-mcp-config', '--system-prompt-file', pf, ...(i ? ['--resume', sid] : ['--session-id', sid]), ...(s.turns.length === 1 ? ['--no-session-persistence'] : [])], dir)
     if (r.err) { log.push({ g: s.turns[i], m: '⛔ ' + r.err }); break }
     cost += r.j.total_cost_usd || 0
     log.push({ g: s.turns[i], m: String(r.j.result || '') })
   }
+  steret(dir)
   const { v, c } = await judgeRaw({ ...s, log }, dir); cost += c
   return { ...s, log, verdict: v, sec: Math.round((Date.now() - t0) / 1000), cost }
 }
@@ -80,6 +103,8 @@ if (import.meta.main) {
   const t0 = Date.now()
   let sc = scenariosOf(Bun.YAML.parse(fs.readFileSync(YAML, 'utf8')))
   if (ONLY) sc = sc.filter(s => ONLY.split(',').includes(s.id))
+  const nevidno = zhdutKartochku(sc, KART)
+  if (nevidno.length) console.error(`⚠️ «ждём» говорит о карточке, а ключа --kartochki нет: оценщик её не увидит, сценарии ${nevidno.join(', ')} могут упасть зря`)
   const work = fs.mkdtempSync(join(os.tmpdir(), 'express-'))
   const pf = join(work, 'prompt.txt')
   // промпт ровно как в бою: файл промпта + (необязательно) разметка моста/кнопок, которую ваш мост добавляет к промпту

@@ -29,8 +29,16 @@ echo "# правка дома" >> "$G"
 f() { python3 -c "import json,sys; d=json.load(open('$T/a.json')); sys.exit(0 if $1 else 1)"; }
 $U apply --src "$T/rel" --yes "тест: правка без take" > "$T/a.json" 2>/dev/null
 chk "«ваша правка» без --take: сторож остаётся местным, список невзятого пуст" "grep -q 'правка дома' $G && f \"'send-guard.py' in d['ostavlen_mestnyj'] and d['ne_vzyato'] == {}\""
+first() { python3 -c "import json,sys; d=json.load(open('$T/a.json')); k=list(d); sys.exit(0 if $1 else 1)"; }
+chk "сторож безопасности остался местным: предупреждение первой строкой, имя и команда названы, ok по-прежнему true" "first \"k[0] == 'vnimanie' and k[1] == 'ok' and d['ok'] is True and 'остался прежним: send-guard.py.' in d['vnimanie'] and d['vnimanie'].endswith('--take send-guard.py')\""
 $U apply --src "$T/rel" --yes "тест: правка с take" --take "net-takogo.py, send-guard.py,secret-guard.py,task-open.py" > "$T/a.json" 2>/dev/null
 chk "«ваша правка» с --take (и с пробелом после запятой): сторож как в ядре" "cmp -s $G $T/rel/templates/home/.claude/hooks/send-guard.py && f \"'send-guard.py' in d['obnovleno'] and 'send-guard.py' not in d['ostavlen_mestnyj'] and 'send-guard.py' not in d['kryuchki_mestnye']\""
+chk "сторож взят из выпуска — предупреждения нет, ответ снова начинается с ok" "first \"k[0] == 'ok' and 'vnimanie' not in d\""
+echo "# правка дома" >> "$CLAUDE_CONFIG_DIR/hooks/skill-hint.py"; cp "$T/a.json" "$T/a.keep"
+echo "# новее" >> "$T/rel/templates/home/.claude/hooks/skill-hint.py"
+$U apply --src "$T/rel" --yes "тест: сторож удобства" > "$T/a.json" 2>/dev/null
+chk "местным остался сторож удобства: он назван в списке, предупреждения о безопасности нет" "first \"k[0] == 'ok' and 'skill-hint.py' in d['kryuchki_mestnye'] and 'vnimanie' not in d\""
+$U rollback >/dev/null 2>&1; cp "$T/a.keep" "$T/a.json"
 chk "невзятое названо с причиной: имени нет в выпуске; файл уже как в выпуске; сторож из папки навыка — не ошибка" "f \"d['ne_vzyato'] == {'net-takogo.py': 'нет в выпуске', 'secret-guard.py': 'уже как в выпуске'}\""
 $U rollback >/dev/null 2>&1
 chk "откат возвращает правку дома: она лежала в бэкапе" "tail -1 $G | grep -q 'правка дома'"

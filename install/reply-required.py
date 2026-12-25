@@ -14,7 +14,7 @@ decision=block с причиной — Claude продолжает ход и о�
 import json
 import sys
 
-NUZHNY = (b"<channel", b"telegram__reply", b"[[silent]]")
+NUZHNY = (b"<channel", b"telegram__reply", b"[[silent]]", b'"is_error":true')
 
 
 def stroki(path):
@@ -52,6 +52,7 @@ def main():
         return 0
     last_channel_idx = -1
     last_reply_idx = -1
+    ushli = {}      # reply по номеру вызова: отклонённый сторожем или сетью человек не видел, ответом не считаем
     chat_id = ""
     for i, ln in enumerate(lines):
         try:
@@ -83,7 +84,12 @@ def main():
         if r.get("type") == "assistant" and isinstance(c, list):
             for x in c:
                 if isinstance(x, dict) and x.get("type") == "tool_use" and "telegram__reply" in str(x.get("name", "")):
-                    last_reply_idx = i
+                    ushli[x.get("id")] = i
+        if r.get("type") == "user" and isinstance(c, list):
+            for x in c:
+                if isinstance(x, dict) and x.get("type") == "tool_result" and x.get("is_error"):
+                    ushli.pop(x.get("tool_use_id"), None)
+    last_reply_idx = max(ushli.values(), default=-1)
     # в неутверждённый чат отправить нельзя — не требуем reply
     if chat_id:
         try:

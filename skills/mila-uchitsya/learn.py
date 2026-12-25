@@ -110,7 +110,7 @@ def last_turn(path, tails=(4 << 20, 32 << 20)):
                 r = json.loads(ln)
             except ValueError:
                 continue
-            if isinstance(r, dict):
+            if isinstance(r, dict) and isinstance(r.get("message") or {}, dict):   # «message» as a plain string is no turn of a talk
                 rows.append(r)
         for i in range(len(rows) - 1, -1, -1):
             c = (rows[i].get("message") or {}).get("content")

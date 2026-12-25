@@ -167,6 +167,9 @@ PUT = "Если это записка"; SAFE = "work/" + "sec" + "rets"
 chk("отказ Bash по месту: сказано, как записать записку", "ok" if PUT in why("Bash", command="echo ~/" + SAFE + " >> note.md") else "нет", "ok")
 chk("отказ Bash по имени ключа: тоже", "ok" if PUT in why("Bash", command="echo $" + "TELEGRAM_BOT" + "_TOKEN") else "нет", "ok")
 chk("оба названных пути и правда проходят", dec("Bash", command="cat >> note.md <<'EOF'\n~/" + SAFE + "\nEOF") + dec("Write", file_path="/tmp/note.md", content="~/" + SAFE), "allowallow")
+for nm in ("TELEGRAM_BOT" + "_TOKEN", "$" + "TELEGRAM_BOT" + "_TOKEN"):
+    chk("и для имени ключа (%s) оба пути проходят" % ("с $" if nm[0] == "$" else "без $"),
+        dec("Bash", command="cat >> note.md <<'EOF'\nпеременная " + nm + "\nEOF") + dec("Write", file_path="/tmp/note.md", content="переменная " + nm), "allowallow")
 chk("чтение файла ключа и вывод окружения: подсказки нет, но отказ есть", "ok" if all(x and PUT not in x for x in (why("Read", file_path=os.path.expanduser("~/" + SAFE + "/a")), why("Bash", command="env"))) else "нет", "ok")
 shutil.rmtree(CFG, ignore_errors=True)
 print("итог %d/%d" % (ok, n)); sys.exit(0 if ok == n else 1)

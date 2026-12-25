@@ -15,7 +15,7 @@ REPLY = {"type": "assistant", "message": {"role": "assistant", "content": [{"typ
 
 def blocked(*recs, hook=HOOK):
     d = tempfile.mkdtemp(); p = os.path.join(d, "t.jsonl")
-    open(p, "w").write("\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n")
+    open(p, "w").write("\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in recs) + "\n")
     env = dict(os.environ, HOME=d); env.pop("BOT_USERNAME", None)
     out = subprocess.run([sys.executable, hook], input=json.dumps({"transcript_path": p}), capture_output=True, text=True, env=env).stdout
     return '"block"' in out
@@ -58,6 +58,14 @@ m2 = os.path.join(tempfile.mkdtemp(), "mut2.py"); open(m2, "w").write(src2)
 chk("мутант «только первый тег» пропускает вопрос — тест «тик, затем вопрос» его ловит", not blocked(two(("tick-x-1", "Маховик", "тик"), ("7", "owner", "вопрос?")), say("шаг"), hook=m2))
 m = os.path.join(tempfile.mkdtemp(), "mut.py"); open(m, "w").write(src)
 chk("мутант без пропуска тика — тест ловит", blocked(ch("tick-razrabotka-1", "Маховик", "тик"), say("шаг"), hook=m))
+# a reply the send guard (or the network) refused was never seen by the person: it is not an answer
+def rep(i): return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": i, "name": "mcp__plugin_mila-telegram_telegram__reply", "input": {"chat_id": "1", "text": "x"}}]}}
+def res(i, err): return {"type": "user", "message": {"role": "user", "content": [dict({"type": "tool_result", "tool_use_id": i, "content": "Не отправляю" if err else "sent"}, **({"is_error": True} if err else {}))]}}
+chk("reply отклонён, ход кончился — стоп", blocked(ch("5", "owner", "x"), rep("a"), res("a", True), say("всё")))
+chk("reply отклонён, второй ушёл — проходит", not blocked(ch("5", "owner", "x"), rep("a"), res("a", True), rep("b"), res("b", False)))
+chk("reply ушёл, второй отклонён — проходит", not blocked(ch("5", "owner", "x"), rep("a"), res("a", False), rep("b"), res("b", True)))
+chk("ошибка другого инструмента ответ не отменяет", not blocked(ch("5", "owner", "x"), rep("a"), res("a", False), res("w", True), say("всё")))
+chk("reply отклонён и [[silent]] — проходит", not blocked(ch("5", "owner", "x"), rep("a"), res("a", True), say("[[silent]]")))
 # the feeder's envelope with the receiver's attributes (observer, reaction) — the same rules hold
 import importlib.util as _iu
 _T = tempfile.mkdtemp()
