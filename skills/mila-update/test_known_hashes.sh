@@ -58,4 +58,18 @@ echo '{"files":[{"dst":"{claude}/../x","sha256":"'$(printf 'c%.0s' $(seq 64))'",
 chk "extra: «..» в месте — сборка отказывает" "! python3 $REPO/tools/known_hashes.py --repo $EX --out $T/k4.json --tags $LAST >/dev/null 2>&1"
 echo '{"files":[{"dst":"{claude}/hooks/send-guard.py","sha256":"'$(printf 'b%.0s' $(seq 64))'","from":"шаблон рождения на сервере"}]}' > "$EX/known-hashes.extra.json"
 chk "extra: строка с dst, sha256 и «откуда» — в списке" "python3 $REPO/tools/known_hashes.py --repo $EX --out $T/k3.json --tags $LAST >/dev/null && grep -q bbbbbbbbbb $T/k3.json"
+# срочная поправка команды: version.json файл знает, а в доме стоит не то, что ставило обновление, — но поставили это мы
+python3 - "$V" "$G" <<'PY'
+import json, sys
+p, g = sys.argv[1], sys.argv[2]; v = json.load(open(p)); v["files"][g] = "0" * 16; json.dump(v, open(p, "w"))
+PY
+echo '{"files": {"{claude}/hooks/send-guard.py": ["'$HG'"]}}' > "$T/rel/known-hashes.json"
+chk "файл записан в version.json, хеш только среди прошлых версий — «ваша правка» (контроль)" "[ \"\$(staterow)\" = 'ваша правка' ]"
+echo '{"files": {}, "hot": {"{claude}/hooks/session-start.py": ["'$HG'"]}}' > "$T/rel/known-hashes.json"
+chk "срочная поправка другого файла не в счёт" "[ \"\$(staterow)\" = 'ваша правка' ]"
+echo '{"files": {}, "hot": {"{claude}/hooks/send-guard.py": ["'$HG'"]}}' > "$T/rel/known-hashes.json"
+chk "срочная поправка команды — «обновится», хотя файл записан" "[ \"\$(staterow)\" = обновится ]"
+echo '{"files": {}, "hot": "не словарь"}' > "$T/rel/known-hashes.json"
+chk "кривой список срочных — без падения, «ваша правка»" "[ \"\$(staterow)\" = 'ваша правка' ]"
+chk "в списке срочных только помеченные hot" "python3 '$REPO/tools/known_hashes.py' --repo '$REPO' --out '$T/kh.json' >/dev/null && python3 -c \"import json,sys; h=json.load(open('$T/kh.json'))['hot']; e=json.load(open('$REPO/known-hashes.extra.json'))['files']; sys.exit(0 if sorted(x for v in h.values() for x in v) == sorted(r['sha256'][:16] for r in e if r.get('hot') is True) and h else 1)\""
 echo "итог $ok/$n"; [ $ok -eq $n ]

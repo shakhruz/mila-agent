@@ -73,7 +73,9 @@ def file_history(repo, rel, refs):
     return out
 
 
-def extra(repo):
+def extra(repo, hot=False):
+    """hot=True — только срочные поправки: их поставила команда поверх обновления, поэтому updater берёт их и там, где файл уже записан
+    в version.json. Остальные прошлые версии в таком доме — выбор хозяина (откат)."""
     p = os.path.join(repo, "known-hashes.extra.json")
     try: d = json.load(open(p, encoding="utf-8"))
     except FileNotFoundError: return {}
@@ -82,7 +84,7 @@ def extra(repo):
         k, h, src = row.get("dst"), row.get("sha256"), row.get("from")
         if not (isinstance(k, str) and k.startswith(("{claude}/", "{work}/", "{home}/")) and ".." not in k.split("/") and isinstance(h, str) and re.fullmatch(r"[0-9a-f]{16}|[0-9a-f]{64}", h) and src):
             raise SystemExit("known-hashes.extra.json: строка без dst/sha256/from или не по форме: %r" % row)
-        out.setdefault(k, set()).add(h[:16])
+        if not hot or row.get("hot") is True: out.setdefault(k, set()).add(h[:16])
     return out
 
 
@@ -114,7 +116,7 @@ def main(argv=None):
         for k, h in gone[:10]: print("  %s %s" % (k, h), file=sys.stderr)
         print("клон неполный — возьмите полный; версия из боковой ветки — впишите её в known-hashes.extra.json с полем from", file=sys.stderr); return 1
     tmp = a.out + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f: json.dump({"format": 1, "files": res}, f, ensure_ascii=False, indent=0, sort_keys=True); f.write("\n")
+    with open(tmp, "w", encoding="utf-8") as f: json.dump({"format": 1, "files": res, "hot": {k: sorted(v) for k, v in sorted(extra(a.repo, True).items())}}, f, ensure_ascii=False, indent=0, sort_keys=True); f.write("\n")
     os.replace(tmp, a.out)
     print("known-hashes: %d мест, %d хешей" % (len(res), sum(len(v) for v in res.values()))); return 0
 
