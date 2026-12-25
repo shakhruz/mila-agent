@@ -330,15 +330,21 @@
 ],
 "{claude}/hooks/reply-required.py": [
 "438db3bc482f98d2",
+"51a9e70b5403fd25",
 "5218bb241e74c263",
 "67075d8d60f1ba12",
 "77869e7b15a0b2a8",
 "8c5144c104dd2384",
+"8d0d5a71bf379f02",
 "9b9740327285de8f",
 "9bf5085b1730325f",
+"a157c7df8d33d540",
+"b35489297cf0bb13",
 "ca59cb499c7c2d5b",
 "dce9ca404b38fa2c",
+"dd302f0213a7fad8",
 "de15afb364f064fe",
+"decb6affcd3eadbe",
 "e8dc27e7011dbd6f",
 "fd73869b489b2e55"
 ],
@@ -355,14 +361,17 @@
 "76c4180330f727c0",
 "94595d9cf518504c",
 "9b8de1047e691547",
+"ba4b0f48528544b8",
 "c96d342df8b4b974",
 "e5f53450b86020ac",
 "fb3c948837f0493e"
 ],
 "{claude}/hooks/send-guard.py": [
 "0eee0460cee123e3",
+"122df2efd7fc8101",
 "2354dfedcfa4d34a",
 "2363d6dafca3f0e6",
+"24e97f3c9b9dce07",
 "269b80bb9d374423",
 "2a1e6a5f1715e89c",
 "2b7c43f92dd515fa",
@@ -664,6 +673,7 @@
 ],
 "{claude}/hooks/test_next_move.py": [
 "0abfdf7bfacaaf65",
+"12f92bffb5bc662f",
 "47cc1dae92746afa",
 "4d4594667483f86d",
 "591136a3c9320ffa",
@@ -674,8 +684,10 @@
 "b1c9c2f3eb8569c0",
 "bf2a0eaaadc2f310",
 "dfef554a9ec62c6b",
+"e23c77d96ae3a99a",
 "e9234399709a4ca5",
 "ec2a670193d45a0d",
+"ec41cda6ab3b1ab1",
 "f9683b00ce279315",
 "fcc5fddf6fbcdc5c"
 ],
@@ -730,6 +742,7 @@
 "{claude}/hooks/test_reply_required.py": [
 "1733fdecb4fb8752",
 "49e929e087d6d027",
+"5ba32d30629c10d8",
 "8180005a5c8d3ee5",
 "ba32cac84d19081a",
 "d2a5e6a1865d0db5",
@@ -740,9 +753,11 @@
 ],
 "{claude}/hooks/test_secret_guard.py": [
 "01bc27d0744348ec",
+"12d8ec6fb514695a",
 "15fbd0960e449c3c",
 "1e3208d054246a99",
 "1edfdbef1b07f478",
+"8596a56b9f4d4e0c",
 "9bf2a53b6c9bd8d0",
 "b26e83806d738a84",
 "c051138792885e27",
@@ -1493,5 +1508,13 @@
 "e48fcfd7d6a6d9b5"
 ]
 },
-"format": 1
+"format": 1,
+"hot": {
+"{claude}/hooks/reply-required.py": [
+"51a9e70b5403fd25",
+"a157c7df8d33d540",
+"b35489297cf0bb13",
+"decb6affcd3eadbe"
+]
+}
 }
