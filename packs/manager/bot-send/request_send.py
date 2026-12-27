@@ -123,6 +123,12 @@ def main():
         print(open(r).read() if os.path.exists(r) else json.dumps({"status": "ждёт службу", "id": a.id}, ensure_ascii=False)); return
     text = a.text.strip()
     if not text or len(text) > 4096: sys.exit(json.dumps({"error": "текст пустой или длиннее 4096"}, ensure_ascii=False))
+    try: shown = json.loads(a.buttons) if a.buttons else []
+    except ValueError: shown = []                                                # not JSON — said below
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from bot_send import refuse_secret                                           # the same check as in the service, before the request is written
+    bad = refuse_secret(text, shown if isinstance(shown, list) else [])
+    if bad: sys.exit(json.dumps({"error": bad}, ensure_ascii=False))
     fpath = getattr(a, "file", "")
     if fpath and consent_sock(): sys.exit(json.dumps({"error": "файл в сообщении от бота владельца пока не отправляется — уберите --file"}, ensure_ascii=False))
     if consent_sock(): return via_proxy(a, text)

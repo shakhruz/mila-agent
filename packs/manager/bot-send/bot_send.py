@@ -108,6 +108,28 @@ def mask_cards(text, allow=None):
     return _mask_spans(text, _card_spans(text, allow if allow is not None else os.environ.get("CARD_ALLOW", "").split(",")))
 
 
+# Keys and tokens never go to a person from the public bot: the guards of the session look at reply, not at a command, so this is the last check.
+# A slug such as «sk-remont-kvartir» is not a key: a key has a run of 16 letters and digits with a digit among them.
+_SECRETS = ((r"\b[sp]k[-_](?=[\w-]*?(?<![A-Za-z0-9])(?=[A-Za-z]*\d)[A-Za-z0-9]{16})[\w-]{16,}", "ключ провайдера"),
+            (r"(?<!\d)\d{6,12}:[A-Za-z0-9_-]{30,50}(?![A-Za-z0-9_-])", "токен Telegram-бота"),
+            (r"\bAK" r"IA[0-9A-Z]{16}\b", "ключ AWS"), (r"\bg" r"h[pousr]_[A-Za-z0-9]{20,}", "токен GitHub"), (r"\bgithub" r"_pat_\w{20,}", "токен GitHub"),
+            (r"\bx" r"ox[baprs]-[A-Za-z0-9-]{10,}", "токен Slack"), (r"\bc" r"mp_[A-Za-z0-9]{16,}", "токен API"),
+            (r"(?i)\bauthorization:\s*bearer\s+[A-Za-z0-9._~+/=-]{16,}", "токен в заголовке"))
+
+
+def refuse_secret(text, buttons=None):
+    """Why this must not go out, in words and without the value; None — it may. A card number on a button cannot be masked: a stop, in the label only."""
+    b = [x for row in buttons or [] if isinstance(row, list) for x in row if isinstance(x, dict)]
+    labels = [str(x.get("label") or "") for x in b]
+    for where, parts in (("в тексте", [str(text or "")]), ("в кнопке", labels + [str(x.get("url") or "") for x in b])):
+        for s in parts:
+            for rx, name in _SECRETS:
+                if re.search(rx, s) or re.search(rx, urllib.parse.unquote(s)):
+                    return "%s %s — человеку не отправляю; ключ, который уже был в переписке, перевыпустить" % (where, name)
+    if any(mask_cards(s) != s for s in labels): return "в подписи кнопки номер банковской карты — на кнопку его не ставлю"
+    return None
+
+
 def _delivery():
     """Журнал доставки ядра (tg_delivery.py рядом с хуками): нет — работаем как раньше."""
     for d in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "install"), os.path.expanduser("~/.claude/hooks")):
@@ -183,6 +205,8 @@ class BotSend:
         text = mask_cards(str(text or "").strip())
         if not text: return {"ok": False, "error": "пустой текст"}
         if len(text) > 4096: return {"ok": False, "error": "текст длиннее 4096 знаков"}
+        bad = refuse_secret(text, buttons)
+        if bad: self._log({"kind": kind, "to": uid, "error": bad}); return {"ok": False, "error": bad}
         if not self.known(uid): return {"ok": False, "error": "этот человек не писал боту — первым писать нельзя"}
         if uid in self.stoplist(): return {"ok": False, "error": "человек отписался или заблокировал бота"}
         r = self.api("sendMessage", dict({"chat_id": uid, "text": text, "disable_web_page_preview": True}, **self._markup(buttons)))
@@ -201,6 +225,8 @@ class BotSend:
         """Шаг 1: превью владельцу. Возвращает preview_id и N (без стоп-листа и незнакомых)."""
         text = mask_cards(str(text or "").strip())
         if not text: return {"error": "пустой текст — рассылку не собираю", "n": 0}
+        bad = refuse_secret(text)
+        if bad: return {"error": bad, "n": 0}
         stop = self.stoplist()
         to = [u for u in dict.fromkeys(str(x).strip().lstrip("@") for x in user_ids) if self.known(u) and u not in stop]   # 111 и "111" — один человек
         if not to: return {"error": "некому: никто из списка не писал боту или все в стоп-листе", "n": 0}
