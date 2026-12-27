@@ -108,9 +108,10 @@ sys.path.insert(0, %r); import learn as L
 mb = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20 if sys.platform == "darwin" else 1 << 10)
 m = mb(); t = L.last_turn(%r, *tails); print(len(t), len(L.tool_calls(t)), int(mb() - m))"""
 def zamer(kak_mac=False, tails=()):
-    r = subprocess.run([sys.executable, "-c", CODE % (kak_mac, tails, H, p)], capture_output=True, text=True)
+    # through sh: on Linux a direct child inherits the parent's peak (40 MB), and the growth was always 0, whatever the divisor
+    r = subprocess.run(["sh", "-c", '"$@"; exit $?', "sh", sys.executable, "-c", CODE % (kak_mac, tails, H, p)], capture_output=True, text=True)
     return tuple(map(int, r.stdout.split())) if r.returncode == 0 else (0, 0, r.stderr[-300:])
-def malo(z): return z[:2] == (2, 3) and z[2] < 60
+def malo(z): return z[:2] == (2, 3) and 0 < z[2] < 60      # 0 — the measurement itself is blind
 for sistema, kak_mac in [(sys.platform, False)] + ([] if sys.platform == "darwin" else [("счёт как на macOS", True)]):
     z = zamer(kak_mac); chk("журнал в 300 МБ: последний ход найден, памяти меньше 60 МБ (%s)" % sistema, malo(z), z)
     z = zamer(kak_mac, ((1 << 40,),)); chk("  поломка: журнал прочитан целиком — проверка это видит (%s)" % sistema, z[:2] == (2, 3) and z[2] >= 60, z)
