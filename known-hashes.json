@@ -1519,6 +1519,9 @@
 "a157c7df8d33d540",
 "b35489297cf0bb13",
 "decb6affcd3eadbe"
+],
+"{claude}/hooks/telegram-inbox-feed.py": [
+"6122d7cbbfbc5f4c"
 ]
 }
 }
