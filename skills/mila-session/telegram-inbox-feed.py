@@ -62,14 +62,14 @@ def note_suspicious(event):
         pass
 
 
-# ── ответы Милы-администратора на мои заявки ask_admin ─────────────────
-def admin_replies(mark=True):
-    """Непрочитанные строки work/inbox/admin.jsonl. Маркер прочитанного —
-    work/inbox/admin.read (по id в строке; его же читает tell_admin.py --list
-    на стороне администратора). Показали — пометили. Никогда не падает."""
+# ── ответы старшей на мои заявки ask_admin ─────────────────
+def admin_replies(mark=True, yashchik="admin"):
+    """Непрочитанные строки work/inbox/<ящик>.jsonl: admin — от администратора дома, senior — от старшей (так их кладут
+    в домах MILAGPT). Маркер прочитанного — <ящик>.read (по id в строке; его же читают tell_admin.py --list и
+    session-start.py, поэтому дважды не покажется). Показали — пометили. Никогда не падает."""
     import json as _j, os as _o
     d = _o.path.join(_o.path.expanduser("~"), "work", "inbox")
-    p = _o.path.join(d, "admin.jsonl"); rd = _o.path.join(d, "admin.read")
+    p = _o.path.join(d, yashchik + ".jsonl"); rd = _o.path.join(d, yashchik + ".read")
     try:
         seen = set(open(rd, encoding="utf-8").read().split())
     except Exception:
@@ -84,8 +84,10 @@ def admin_replies(mark=True):
                 r = _j.loads(ln)
             except Exception:
                 continue
+            if not isinstance(r, dict):
+                continue          # одна чужая строка не должна прятать остальные ответы
             rid = str(r.get("id") or "")
-            if not rid or rid in seen:
+            if not rid or rid in seen or rid in new or len(rid.split()) != 1:
                 continue
             new.append(rid)
             txt = str(r.get("text") or "").strip().replace("\n", " ")
@@ -99,7 +101,7 @@ def admin_replies(mark=True):
     # остальные помечаются прочитанными одной строкой, полный текст остаётся в файле.
     if len(out) > 10:
         skipped = len(out) - 10
-        out = ["  [архив] ещё %d старых записок помечены прочитанными без показа — при нужде смотри work/inbox/admin.jsonl" % skipped] + out[-10:]
+        out = ["  [архив] ещё %d старых записок помечены прочитанными без показа — при нужде смотри work/inbox/%s.jsonl" % (skipped, yashchik)] + out[-10:]
     if new and mark:
         try:
             with open(rd, "a", encoding="utf-8") as f:
@@ -114,12 +116,13 @@ def main():
     # Telegram. Ранние выходы ниже — про непрочитанные сообщения, и до правки
     # они молча уносили с собой и сторож.
     # ответы администратора — раньше входящих, они и есть закрытие моих заявок
-    _rep = admin_replies()
-    if _rep:
-        print("Ответы Милы-администратора на мои заявки ask_admin (%d) — прочитай и учти; полный текст в work/inbox/admin.jsonl:"
-              % len(_rep))
-        print("\n".join(_rep))
-        print()
+    for _kto, _y in (("Милы-администратора", "admin"), ("старшей", "senior")):
+        _rep = admin_replies(yashchik=_y)
+        if _rep:
+            print("Ответы %s на мои заявки ask_admin (%d) — прочитай и учти; полный текст в work/inbox/%s.jsonl:"
+                  % (_kto, len(_rep), _y))
+            print("\n".join(_rep))
+            print()
 
     night = quiet_now()
     if night:

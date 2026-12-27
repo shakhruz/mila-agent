@@ -196,6 +196,28 @@ def _mask_spans(t, spans):
 # end of the card block
 def mask_cards(t):
     return _mask_spans(str(t or ""), _card_spans(t, _card_allow))
+# buttons leave the machine with the message: the label, the link and the choice are checked too (a card number — in the label only:
+# a payment link may hold a long order number). A button cannot be masked, so a card number there is always a stop.
+def _strings(x):
+    if isinstance(x, str):
+        return [x]
+    return [s for v in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()) for s in _strings(v)]
+
+
+def _labels(x):
+    if isinstance(x, dict):
+        return [str(x.get("label") or "")]
+    return [s for v in x for s in _labels(v)] if isinstance(x, list) else [x] if isinstance(x, str) else []
+
+
+_btn = args.get("buttons") or []
+for rx, name in SECRETS:
+    if any(re.search(rx, s) for s in _strings(_btn)):
+        why.append("в кнопке %s — секреты в чат не пишем, хозяину: «перевыпустить»" % name)
+if any(re.search(r"(?<!\d)-100\d{10}(?!\d)", s) for s in _strings(_btn)):
+    why.append("в кнопке id чата (-100…) — внутренние номера наружу не показываем")
+if any(_card_spans(s, _card_allow) for s in _labels(_btn)):
+    why.append("в подписи кнопки номер банковской карты — номер на кнопку не ставлю")
 _card_hits = _card_spans(text, _card_allow)
 if _card_hits and WIDGET:
     why.append("в виджете номер банковской карты — виджет не отправляю; номер показываю только обычным сообщением хозяину, с маской")
@@ -366,7 +388,7 @@ NM_FORMS = ((1, r"делаю сейчас|doing now|hozir qilyapman"), (2, r"с�
             (3, r"ничего не запущено|nothing is running|hech narsa ishga tushmagan"))
 # a promise with a time, in the first person and in the future: «пришлю завтра», «напомню в 18:00», «вернусь через час»
 # (the dot inside «29.12» does not end the sentence: «пришлю 29.12 в 12:30» is a promise)
-NM_VERB = r"(?<![а-яёa-z])(?:пришлю|напомню|вернусь|сделаю|отправлю|подготовлю|напишу|покажу|отвечу|i(?:'ll| will) (?:send|remind|be back|do))(?![а-яё])"
+NM_VERB = r"(?<![а-яёa-z])(?:пришлю|напомню|вернусь|сделаю|отправлю|подготовлю|напишу|покажу|отвечу|позвоню|перезвоню|пришл[её]м|напомним|верн[её]мся|отправим|подготовим|ответим|позвоним|перезвоним|(?:i|we)(?:'ll| will) (?:send|remind|be back|do|call|reply))(?![а-яё])"
 NM_PROMISE = re.compile(r"(?i)" + NM_VERB +
                         r"(?:[^.\n!?]|(?<=\d)\.(?=\d)){0,60}?(?:завтра|послезавтра|сегодня в|вечером|утром|к вечеру|к утру|к обеду|[вк] \d{1,2}[:.]\d{2}|через (?:\d+ ?|пол|пару |несколько )?(?:минут|час|дн|день|недел)|tomorrow|at \d{1,2}[:.]\d{2}|in \d+ ?(?:min|hour|day))")
 # the hour before the verb: «в среду в 12:30 пришлю отчёт» (a comma between them is another matter: «встреча в 15:00, пришлю ссылку»)
@@ -376,8 +398,54 @@ NM_FORK = re.compile(r"(?i)(?:примерно|около|ориентирово
                      r"(?:час-два|день-два|минуту-две|пар[уы] (?:минут|часов|дней)|\d+\s?[–—-]\s?\d+\s?(?:минут|час|дн|min|hour|day)|an hour or two|a day or two)")
 
 
+# An Uzbek promise, in Latin or Cyrillic letters: «Hisobotni ertaga soat 12:30 da yuboraman». The verb stands last and the day has no
+# preposition, so the clause is put into the form the rules below read: «пришлю завтра в 12:30». One set of rules for every language.
+UZ_KIR = dict(zip("абвгдезийклмнопрстуфхэўқғҳжъь", "a b v g d e z i y k l m n o p r s t u f x e o q g h j".split() + ["", ""]), ш="sh", ч="ch", щ="sh", ю="yu", я="ya", ё="yo", ц="ts", ы="i")
+UZ_VERB = re.compile(r"\b(?:(?:yubor|jonat|eslat|qayt|qil|yoz|korsat|ber|et|ayt|yetkaz|topshir|boglan)a|(?:tayyorla|tashla)y)(?:man|miz)\b")
+UZ_DAYS = dict(dushanba="в понедельник", seshanba="во вторник", chorshanba="в среду", payshanba="в четверг", juma="в пятницу", shanba="в субботу", yakshanba="в воскресенье")
+UZ_MON = dict(zip("yanvar fevral mart aprel may iyun iyul avgust sentyabr oktyabr noyabr dekabr".split(), "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()))
+UZ_NUM = dict(bir="", ikki="2 ", uch="3 ", tort="4 ", besh="5 ", olti="6 ", yetti="7 ", on="10 ", yarim="пол")
+UZ_IN = dict(daqiqa="минут", minut="минут", soat="часа", kun="дня", hafta="недели")
+UZ_WHEN = re.compile(r"(?P<n>\d+|bir|ikki|uch|tort|besh|olti|yetti|on|yarim) ?(?P<u>daqiqa|minut|soat|kun|hafta)(?:dan (?:keyin|song)|da| ichida)\b"
+                     r"|\b(?P<next>keyingi )?(?P<wd>yakshanba|dushanba|seshanba|chorshanba|payshanba|juma|shanba)(?:da|ga|gacha)?(?: kuni(?:ga|gacha)?)?(?![a-z]| kungi)"
+                     r"|\b(?P<d>\d{1,2})[- ]?(?P<mo>yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentyabr|oktyabr|noyabr|dekabr)(?:da|ga|gacha)?(?: kuni)?(?![a-z])"
+                     r"|(?<![\d.:])(?P<dm>\d{1,2}\.\d{2}(?:\.\d{4})?)(?![\d:])(?!-?\s?dagi)"
+                     r"|(?P<s>\bsoat )?(?<![\d.:])(?P<h>\d{1,2})(?::(?P<m>\d{2}))?(?!\d)(?:[- ]?(?P<suf>dagi|dan|da|ga|gacha|larda|larga)\b)?(?P<n2> ?(?:(?:soat|daqiqa|minut|kun|ta|foiz)\b|%))?"
+                     r"|\b(?P<w>ertaga|indinga|bugun|kechqurun|kechga|kechgacha|ertalab|tongda|tushgacha|tushlikkacha)\b")
+UZ_WORD = dict(ertaga="завтра", indinga="послезавтра", bugun="сегодня", kechqurun="вечером", kechga="к вечеру", kechgacha="к вечеру", ertalab="утром", tongda="утром", tushgacha="к обеду", tushlikkacha="к обеду")
+
+
+def _nm_uz_when(part):
+    """the days and hours of an Uzbek clause in the words the rules read; «seshanba kungi», «soat 15:00 dagi» are about the matter"""
+    out = []
+    for m in UZ_WHEN.finditer(part):
+        g = m.groupdict()
+        if g["u"]: out.append("через " + (UZ_NUM[g["n"]] if g["n"] in UZ_NUM else g["n"] + " ") + ("час" if g["u"] == "soat" and g["n"] == "bir" else "день" if g["u"] == "kun" and g["n"] in ("bir", "1") else "неделю" if g["u"] == "hafta" and g["n"] in ("bir", "1") else UZ_IN[g["u"]]))
+        elif g["wd"]: x = UZ_DAYS[g["wd"]]; out.append(re.sub(r"^(во?) ", lambda p: p[0] + ("следующую " if x.endswith("у") else "следующее " if x.endswith("е") else "следующий "), x) if g["next"] else x)
+        elif g["mo"]: out.append("%s %s" % (g["d"], UZ_MON[g["mo"]]))
+        elif g["dm"]: out.append(g["dm"])
+        elif g["w"]: out.append(UZ_WORD[g["w"]])
+        elif g["h"] and not g["n2"] and g["suf"] not in ("dagi", "dan") and (g["m"] or g["s"]) and int(g["h"]) < 24 and int(g["m"] or 0) < 60: out.append("%s %s:%s" % ("к" if g["suf"] == "gacha" else "в", g["h"], g["m"] or "00"))
+    return out
+
+
+def _nm_uz(text):
+    """every Uzbek sentence with a verb of a promise → «пришлю …» with its day and hour; the rest of the text as it stands"""
+    def one(m):
+        low = "".join(UZ_KIR.get(c, c) for c in re.sub(r"['’‘ʻʼ`´]", "", m.group(0).lower()))
+        if not UZ_VERB.search(low) or re.search(r"\bta[xh]minan\b", low): return m.group(0)
+        out, before = [], []
+        for part in re.split(r"[,;()—–]|:(?!\d)", low):      # after a comma it is another matter: «uchrashuv 15:00 da, havolani yuboraman»
+            when = _nm_uz_when(part)
+            if UZ_VERB.search(part): out.append("пришлю " + " ".join(before + when)); before = []
+            else: before = when if when and not re.sub(r"\b(?:kuni|soat|da|ga)\b|\W", "", UZ_WHEN.sub("", part)) else []      # «ertaga, soat 12:30 da yuboraman»
+        return ". ".join(out)
+    return re.sub(r"(?:[^\n!?.]|\.(?=\d))+", one, text)
+
+
 def _nm_plain(text):
-    """the text as the person sees it: no escaping («25\\.12») and no marks of bold and code, no forks"""
+    """the text as the person sees it: no escaping («25\\.12») and no marks of bold and code, no forks; Uzbek promises in the common form"""
+    text = _nm_uz(re.sub(r"\\([^\w\s])", r"\1", text))
     return NM_FORK.sub(" ", re.sub(r"[*`~|]|(?<!\w)_+|_+(?!\w)", "", re.sub(r"\\([^\w\s])", r"\1", text)))
 
 
@@ -394,7 +462,7 @@ NM_DAYS = ("понедельник", "вторник", "сред", "четвер
 # the day a promise names. «за вторник», «план на завтра», «с 20.12» are about the matter, not the day of the promise
 NM_ABOUT = r"(?<![а-яёa-z])(?:за|на|от|про|до|с|со|после|for) "
 NM_REL = re.compile(r"(?<![а-яёa-z])(послезавтра|завтра|сегодня|tomorrow|today)(?![а-яёa-z])")
-NM_IN = re.compile(r"(?<![а-яё])через (\d+|два|две|три|четыре|пять|шесть|семь|десять)? ?(дн|ден|недел)")
+NM_IN = re.compile(r"(?<![а-яё])через (\d+|два|две|три|четыре|пять|шесть|семь|десять)? ?(дн|ден|недел)[а-яё]*")
 NM_NUM = {"два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "десять": 10}
 NM_WD = r"(понедельник|вторник|сред|четверг|пятниц|суббот|воскресен|monday|tuesday|wednesday|thursday|friday|saturday|sunday)ь?[а-яё]{0,2}(?![а-яёa-z])"
 NM_WDAY = re.compile(r"(?<![а-яёa-z])(?:во?|ко?|по|кажд[а-яё]+|утром|вечером|on|by|next|this|every) (?:(эт|ближайш|следующ)[а-яё]* )?" + NM_WD)

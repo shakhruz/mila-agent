@@ -211,4 +211,16 @@ chk("группа в leak-guard-exceptions.json — уходит", {"tool_name":
 open(os.path.join(_HK, "leak-guard-exceptions.json"), "w").write("{битый")
 chk("файл исключений битый — исключений нет, стоп", {"tool_name": R, "tool_input": {"chat_id": "-1001", "text": "Смотрите canon/LAST-WORD.md"}}, "deny")
 os.remove(os.path.join(_HK, "leak-guard-exceptions.json"))
+# buttons: the label, the link and the choice leave the machine too
+_KEY = "sk-" + "or-v1-" + "0a1b2c3d" * 6; _BOT = "1234567" + "89:" + "A" * 35; _NO = {"label": "Нет", "choice": "no"}
+for _c in ("111", "-1001"):
+    for _b, _what in (([[{"label": _KEY, "choice": "a", "style": "success"}, _NO]], "ключ в подписи"), ([[{"label": "Открыть", "url": "https://x.uz/?k=" + _KEY}]], "ключ в ссылке"),
+                      ([[{"label": "Да", "choice": _KEY, "style": "success"}, _NO]], "ключ в choice"), ([[{"label": "Да", "choice": "y", "style": "success"}, _NO], [{"label": "Бот", "url": "https://x.uz/?t=" + _BOT}]], "токен бота во втором ряду"),
+                      ([[{"label": "Чат", "url": "https://x.uz/?c=-100" + "1234567890"}]], "id чата в ссылке"), ([[{"label": P, "choice": "a", "style": "success"}, _NO]], "номер карты в подписи"), ({"label": _KEY}, "кнопка не списком"), ([_KEY], "строка вместо кнопки")):
+        n += 1; code, dec, out = run({"tool_name": R, "tool_input": {"chat_id": _c, "text": "Берём?", "buttons": _b}}); good = dec == "deny" and "кнопк" in out and ("секреты" in out or "id чата" in out or "банковской" in out)
+        ok += good; print(("✅ " if good else "❌ ") + "%s (%s) — стоп, причина названа" % (_what, _c) + ("" if good else "  " + str(dec)))
+    for _b, _what in (([[{"label": "Да", "choice": "yes", "style": "success"}, {"label": "Нет", "choice": "no", "style": "danger"}]], "да и нет"),
+                      ([[{"label": "Оплатить 1 200 000 сум", "url": "https://my.click.uz/services/pay?service_id=1&merchant_id=2&amount=1200000&transaction_param=" + P}]], "оплата с длинным номером заказа"),
+                      ([[{"label": "Позвонить +998 90 123-45-67", "url": "https://t.me/mila_gpt_bot?start=vakansii_prodazhi_ru"}]], "телефон и метка"), ([], "пустой список")):
+        chk("%s (%s) — уходит" % (_what, _c), {"tool_name": R, "tool_input": {"chat_id": _c, "text": "Берём?", "buttons": _b}}, "pass")
 print(f"итог {ok}/{n}"); sys.exit(0 if ok == n else 1)

@@ -9,6 +9,9 @@
 - `apply` начинает ответ со строки `vnimanie`, если сторож безопасности в доме остался прежним: файлы поставлены, но защита выпуска не действует. В строке — имя сторожа и как его взять. Ночное обновление говорит то же.
 - Прогонщик экзаменов: шапка гостя не добавляется, если она уже есть в реплике сценария; `--znaniya` кладёт рядом файлы знаний; `--kartochki` показывает оценщику карточку команде, и без него прогонщик предупреждает о сценариях, которые её ждут; журналы проб после прогона не остаются на диске.
 - В список прежних версий добавлены срочные поправки сторожа ответов, поставленные в дома до этого выпуска: обновление узнаёт их и заменяет само — и там, где сторож уже был поставлен обновлением. Откат, который сделал хозяин, по-прежнему не трогается.
+- Крюк входящих показывает ответы и из `senior.jsonl`, а не только из `admin.jsonl`; одна чужая строка в файле больше не прячет остальные ответы.
+- Сторож отправки понимает обещания на узбекском, латиницей и кириллицей («ertaga soat 12:30 da yuboraman»), и слова «позвоню», «пришлём», «we will»; в «через два дня в 12:30» сверяет и день, а не один час.
+- Сторож отправки проверяет и кнопки: ключ, токен, id чата в подписи, ссылке или choice и номер карты в подписи останавливают сообщение, как в тексте.
 
 <details><summary>In Russian (read by the updater of installed Milas)</summary>
 
@@ -16,6 +19,7 @@
 - Я занимаю меньше памяти: длинный разговор больше не мешает другим программам на той же машине.
 - Если моё сообщение не ушло, я это замечаю и отвечаю вам снова. Раньше такой ответ мог потеряться молча.
 - Обещание на день недели я сверяю и с повторяющимися задачами: скажу «во вторник» — значит, задача стоит на вторник.
+- Обещание на узбекском сверяю так же, как на русском. Ответы на мои просьбы о помощи вижу сразу, а не в следующем разговоре.
 
 </details>
 
@@ -23,6 +27,7 @@
 - I take less memory: a long conversation no longer gets in the way of other programs on the same machine.
 - If a message of mine did not go out, I notice it and answer you again. Before, such an answer could be lost in silence.
 - When I promise a day of the week, I now check it against repeating jobs too: if I say Tuesday, the job stands on Tuesday.
+- A promise in Uzbek is checked the same way. Replies to my requests for help reach me at once, not in the next conversation.
 
 ## v1.7.18 — a rollback that also disconnects the guards an update connected; card numbers masked more exactly; the model's drafts kept out of groups; a release that checks itself
 
