@@ -406,6 +406,7 @@
 "c12a688c7f2012e9",
 "e47e412b147e520b",
 "f9d24f53a9fbd3c2",
+"fcca184ac37be749",
 "fd587c0be9942d8d"
 ],
 "{claude}/hooks/session-start.py": [
@@ -432,6 +433,8 @@
 "{claude}/hooks/telegram-inbox-feed.py": [
 "21c7d35ff85fb13d",
 "2f2f10550bb18b43",
+"60c2f3f26675c441",
+"6122d7cbbfbc5f4c",
 "65391d37b7dbd583",
 "70079691b9b63160",
 "7b6fd3ec01d638b2",
@@ -785,6 +788,7 @@
 "7f21e635eea964a2",
 "831278672ed114b9",
 "863c34e58d030bf1",
+"8c7f04786d108b0c",
 "98116a46ab8e192a",
 "98cf9d0a90b9d58a",
 "9c7a2664e6a39354",
