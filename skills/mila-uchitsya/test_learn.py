@@ -99,9 +99,21 @@ with open(p, "w", encoding="utf-8") as f:
     f.write(json.dumps({"type": "user", "message": {"content": '<channel source="telegram" chat_id="%s" user_id="%s">давнее</channel>' % (OWN, OWN)}}, ensure_ascii=False) + "\n")
     for _ in range(2500): f.write(pad)                                   # ~300 МБ
     f.write(turn)
-code = "import resource,sys; sys.path.insert(0,%r); import learn as L; m=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; t=L.last_turn(%r); print(len(t), len(L.tool_calls(t)), (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss-m)//1024)" % (H, p)
-n_, tools_, mb = map(int, subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.split())
-chk("журнал в 300 МБ: последний ход найден, памяти меньше 60 МБ", n_ == 2 and tools_ == 3 and mb < 60, (n_, tools_, mb))
+# ru_maxrss: на Linux килобайты, на macOS байты (выпуск 1.7.19 остановился на этом)
+CODE = """import resource, sys, types
+kak_mac, tails = %r, %r
+if kak_mac:      # проба Мака на Linux: та же система счёта, байты
+    zhivoj = resource.getrusage; sys.platform = "darwin"; resource.getrusage = lambda w: types.SimpleNamespace(ru_maxrss=zhivoj(w).ru_maxrss * 1024)
+sys.path.insert(0, %r); import learn as L
+mb = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20 if sys.platform == "darwin" else 1 << 10)
+m = mb(); t = L.last_turn(%r, *tails); print(len(t), len(L.tool_calls(t)), int(mb() - m))"""
+def zamer(kak_mac=False, tails=()):
+    r = subprocess.run([sys.executable, "-c", CODE % (kak_mac, tails, H, p)], capture_output=True, text=True)
+    return tuple(map(int, r.stdout.split())) if r.returncode == 0 else (0, 0, r.stderr[-300:])
+def malo(z): return z[:2] == (2, 3) and z[2] < 60
+for sistema, kak_mac in [(sys.platform, False)] + ([] if sys.platform == "darwin" else [("счёт как на macOS", True)]):
+    z = zamer(kak_mac); chk("журнал в 300 МБ: последний ход найден, памяти меньше 60 МБ (%s)" % sistema, malo(z), z)
+    z = zamer(kak_mac, ((1 << 40,),)); chk("  поломка: журнал прочитан целиком — проверка это видит (%s)" % sistema, z[:2] == (2, 3) and z[2] >= 60, z)
 rows = L.last_turn(p); chk("старый ход в последний не попал", "давнее" not in json.dumps(rows, ensure_ascii=False) and "короче" in rows[0]["message"]["content"])
 with open(p, "w", encoding="utf-8") as f: f.write(pad + turn); f.write(pad * 50)                      # ход длиннее первого хвоста
 rows = L.last_turn(p); chk("ход длиннее 4 МБ — найден целиком", len(rows) == 52 and "короче" in rows[0]["message"]["content"], len(rows))
