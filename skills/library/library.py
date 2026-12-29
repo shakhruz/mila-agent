@@ -26,6 +26,7 @@ CATS = ("znakomstvo", "razminka", "biznes", "obrazovanie")   # obrazovanie: cour
 ENTRY = ("znakomstvo", "biznes")   # offered after onboarding, ONE by the person's words: who has a business gets the business entry pack
 INDEX_MAX = 512 * 1024
 ARCHIVE_MAX = 10 * 1024 * 1024
+AUTO_WAIT = 8   # seconds: the catalog fetched on its own, while a person waits for my answer
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 # for_whom is shown to the person and read by the model before any «yes»: a short plain line, nothing that acts
 # imperatives by their forms (установи/установите…), not by the root: «если вы отправляете товар» is a plain description
@@ -79,9 +80,9 @@ def vtuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v or "0"))[:3]) or (0,)
 
 
-def _get(url, cap):
+def _get(url, cap, wait=30):
     if not url.startswith("https://") and not os.environ.get("MILA_LIBRARY_TEST_FILE_URLS"): raise ValueError("only https")
-    with urllib.request.urlopen(url, timeout=30) as r: b = r.read(cap + 1)
+    with urllib.request.urlopen(url, timeout=wait) as r: b = r.read(cap + 1)
     if len(b) > cap: raise ValueError("too big")
     return b
 
@@ -114,9 +115,29 @@ def packs(ix, lang):
     return res
 
 
+def pull_index(wait=30):
+    """the index of this release into the cache, only with the release's own sha256; the cache is not touched otherwise. → None or the reason."""
+    k = lock()
+    if not k: return "библиотека ещё не подключена к этому выпуску ядра (нет library.lock)"
+    try: b = _get(str(k["url"]), INDEX_MAX, wait)
+    except Exception as e: return "библиотека не скачалась: %s" % type(e).__name__
+    if hashlib.sha256(b).hexdigest() != k["index_sha256"]: return "библиотека не проверена — индекс не тот, что в выпуске ядра; кэш не трогаю"
+    tmp = os.path.join(CACHE, ".library.json.tmp.%d" % os.getpid())
+    try:
+        os.makedirs(CACHE, mode=0o700, exist_ok=True)
+        with open(tmp, "wb") as f: f.write(b)
+        os.replace(tmp, os.path.join(CACHE, "library.json"))
+    except OSError as e:
+        try: os.unlink(tmp)
+        except OSError: pass
+        return "библиотека не записалась: %s" % type(e).__name__
+
+
 def need_index():
     ix = verified_index()
-    if ix is None: out({"error": "библиотека не проверена — каталог не показываю", "hint": "python3 library.py refresh"}, 1)
+    if ix is None:     # a new home or a new core release: nobody ran refresh yet
+        why = pull_index(AUTO_WAIT); ix = verified_index()
+        if ix is None: out({"error": "библиотека не проверена — каталог не показываю", "why": why or "каталог не читается", "hint": "python3 library.py refresh"}, 1)
     return ix
 
 
@@ -136,17 +157,11 @@ def write_json(p, x):
 
 
 def cmd_refresh(a):
-    k = lock()
-    if not k: out({"error": "библиотека ещё не подключена к этому выпуску ядра (нет library.lock)"}, 1)
-    try: b = _get(k["url"], INDEX_MAX)
-    except Exception as e: out({"error": "библиотека не скачалась: %s" % type(e).__name__, "cache": verified_index() is not None}, 1)
-    if hashlib.sha256(b).hexdigest() != k["index_sha256"]:
-        out({"error": "библиотека не проверена — индекс не тот, что в выпуске ядра; кэш не трогаю"}, 1)
-    os.makedirs(CACHE, mode=0o700, exist_ok=True)
-    tmp = os.path.join(CACHE, ".library.json.tmp")
-    with open(tmp, "wb") as f: f.write(b)
-    os.replace(tmp, os.path.join(CACHE, "library.json"))
-    out({"ok": True, "packs": len(packs(json.loads(b.decode("utf-8")), "ru"))})
+    why = pull_index()
+    if why: out({"error": why, "cache": verified_index() is not None}, 1)
+    ix = verified_index()
+    if ix is None: out({"error": "библиотека не проверена — каталог не читается"}, 1)
+    out({"ok": True, "packs": len(packs(ix, "ru"))})
 
 
 def cmd_list(a):
