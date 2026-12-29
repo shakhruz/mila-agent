@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every GitHub workflow parses as YAML and has jobs: a «: » inside an unquoted step name broke agent-image.yml once and the
 workflow silently stopped running (the run showed only the file path as its name)."""
-import glob, os, sys, yaml
+import glob, os, re, sys, yaml
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); ok = n = 0
 for f in sorted(glob.glob(os.path.join(R, ".github", "workflows", "*.yml"))):
     n += 1
@@ -18,6 +18,19 @@ n += 1; good = isinstance(push, dict) and push.get("branches") and "tags" not in
 print(("✅ " if good else "❌ ") + "tests.yml: push — только ветки (не теги), pull_request — на месте" + ("" if good else "  ← %r" % (on,)))
 n += 1; good = set(t["jobs"]) >= {"run_all", "run_all_macos"} and not any(j.get("continue-on-error") for j in t["jobs"].values()); ok += bool(good)
 print(("✅ " if good else "❌ ") + "tests.yml: оба задания на месте, ни одно не помечено «ошибка не считается»")
+# the macOS run is split into parts: together they must be the whole list. A part lost here would drop its tests in silence, all green
+m = t["jobs"]["run_all_macos"]; parts = ((m.get("strategy") or {}).get("matrix") or {}).get("part") or []
+runs_all = [s for s in m["steps"] if "run_all.sh" in s.get("run", "")]
+n += 1; good = (parts and parts == ["%d/%d" % (i + 1, len(parts)) for i in range(len(parts))] and m["strategy"].get("fail-fast") is False and "exclude" not in m["strategy"]["matrix"]
+                and len(runs_all) == 1 and (runs_all[0].get("env") or {}).get("TESTS_PART") == "${{ matrix.part }}" and "if" not in runs_all[0] and "if" not in m); ok += bool(good)
+print(("✅ " if good else "❌ ") + "tests.yml: части прогона на macOS вместе дают весь список, ни одна не пропущена" + ("" if good else "  ← %r" % (parts,)))
+n += 1; whole = [s for s in t["jobs"]["run_all"]["steps"] if "run_all.sh" in s.get("run", "")]
+good = len(whole) == 1 and "TESTS_PART" not in str(t["jobs"]["run_all"]) and "TESTS_PART" not in str(t.get("env")); ok += bool(good)
+print(("✅ " if good else "❌ ") + "tests.yml: на Linux список идёт целиком, без деления")
+# the release waits for this run: the wait must cover the longest job, or a green but slow run means no release
+rel = open(os.path.join(R, ".github", "workflows", "release.yml"), encoding="utf-8").read(); wait = int(re.search(r"--wait (\d+)", rel).group(1))
+n += 1; good = wait > m["timeout-minutes"]; ok += bool(good)
+print(("✅ " if good else "❌ ") + "release.yml: ворота ждут дольше, чем предел работы на macOS" + ("" if good else "  ← %s и %s мин" % (wait, m["timeout-minutes"])))
 # the release workflow: starts only from a strict vX.Y.Z tag, writes nothing by default, and the one job that can write runs after the gate
 r = yaml.safe_load(open(os.path.join(R, ".github", "workflows", "release.yml"), encoding="utf-8")); on = r.get("on", r.get(True)); jobs = r["jobs"]
 def check(name, good, x=""):
