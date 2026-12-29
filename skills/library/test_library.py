@@ -120,6 +120,32 @@ try:
     json.dump({"url": "http://127.0.0.1:%d/library.json" % s1.getsockname()[1], "base": "file://" + P, "index_sha256": sha}, open(LOCK, "w"))
     t0 = time.time(); rc, d = run(L, "suggest"); t0 = time.time() - t0; s1.close()
     check("сервер молчит — отказ за 7–15 секунд, а не за полминуты", rc != 0 and "не скачалась" in d.get("why", "") and 7 < t0 < 15, (round(t0, 1), d))
+    # a server that gives a byte at a time never goes silent: the limit is for the whole download, not for one portion
+    import http.server, threading
+    class Drip(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            n, pause = (3, 0.7) if "short" in self.path else (60, 0.5)
+            self.send_response(200); self.send_header("Content-Length", str(n)); self.end_headers()
+            try:
+                for _ in range(n): time.sleep(pause); self.wfile.write(b" "); self.wfile.flush()
+            except OSError: pass
+        def log_message(self, *a): pass
+    s2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Drip); s2.daemon_threads = True; threading.Thread(target=s2.serve_forever, daemon=True).start()
+    u2 = "http://127.0.0.1:%d/" % s2.server_port; json.dump({"url": u2 + "library.json", "base": "file://" + P, "index_sha256": sha}, open(LOCK, "w"))
+    t0 = time.time(); rc, d = run(L, "suggest"); t0 = time.time() - t0
+    check("сервер отдаёт по байту — отказ за 7–15 секунд", rc != 0 and "не скачалась" in d.get("why", "") and 7 < t0 < 15, (round(t0, 1), d))
+    os.environ["MILA_LIBRARY_TEST_FILE_URLS"] = "1"
+    try: r1 = LB0._get(u2 + "short", 99, 1)
+    except Exception as e: r1 = repr(e)
+    try: r2 = LB0._get(u2 + "short", 99, 1, whole=True)
+    except Exception as e: r2 = type(e).__name__
+    del os.environ["MILA_LIBRARY_TEST_FILE_URLS"]; s2.shutdown(); s2.server_close()
+    check("предел на порцию медленное доводит до конца, предел на всё — обрывает", r1 == b"   " and r2 == "TimeoutError", (r1, r2))
+    calls, g0, l0 = [], LB0._get, LB0.lock
+    def rec(url, cap, wait=30, whole=False): calls.append((wait, whole)); raise ValueError("stop")
+    LB0._get, LB0.lock = rec, lambda: {"url": u2, "base": u2, "index_sha256": sha}
+    LB0.pull_index(); LB0._get, LB0.lock = g0, l0
+    check("refresh ждёт как прежде: 30 секунд на порцию, без предела на всё", calls == [(30, False)], calls)
     json.dump({"url": "", "base": "", "index_sha256": ""}, open(LOCK, "w")); rc, d = run(L, "suggest")
     check("lock пуст — сам ничего не качает, «не подключена»", rc != 0 and "не подключена" in d.get("why", "") and not os.path.exists(cache), d)
     set_lock(sha); os.makedirs(cache); rc, d = run(L, "suggest"); left = [f for f in os.listdir(os.path.dirname(cache)) if ".tmp" in f]; os.rmdir(cache)

@@ -80,9 +80,16 @@ def vtuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v or "0"))[:3]) or (0,)
 
 
-def _get(url, cap, wait=30):
+def _get(url, cap, wait=30, whole=False):     # whole: wait is for the entire download, not for one silent moment
     if not url.startswith("https://") and not os.environ.get("MILA_LIBRARY_TEST_FILE_URLS"): raise ValueError("only https")
-    with urllib.request.urlopen(url, timeout=wait) as r: b = r.read(cap + 1)
+    end = time.monotonic() + wait
+    with urllib.request.urlopen(url, timeout=wait) as r:
+        b = b"" if whole else r.read(cap + 1)
+        while whole and len(b) <= cap:
+            x = r.read1(65536)
+            if not x: break
+            b += x
+            if time.monotonic() > end: raise TimeoutError("slow")
     if len(b) > cap: raise ValueError("too big")
     return b
 
@@ -115,11 +122,11 @@ def packs(ix, lang):
     return res
 
 
-def pull_index(wait=30):
+def pull_index(wait=30, whole=False):
     """the index of this release into the cache, only with the release's own sha256; the cache is not touched otherwise. → None or the reason."""
     k = lock()
     if not k: return "библиотека ещё не подключена к этому выпуску ядра (нет library.lock)"
-    try: b = _get(str(k["url"]), INDEX_MAX, wait)
+    try: b = _get(str(k["url"]), INDEX_MAX, wait, whole)
     except Exception as e: return "библиотека не скачалась: %s" % type(e).__name__
     if hashlib.sha256(b).hexdigest() != k["index_sha256"]: return "библиотека не проверена — индекс не тот, что в выпуске ядра; кэш не трогаю"
     tmp = os.path.join(CACHE, ".library.json.tmp.%d" % os.getpid())
@@ -136,7 +143,7 @@ def pull_index(wait=30):
 def need_index():
     ix = verified_index()
     if ix is None:     # a new home or a new core release: nobody ran refresh yet
-        why = pull_index(AUTO_WAIT); ix = verified_index()
+        why = pull_index(AUTO_WAIT, whole=True); ix = verified_index()
         if ix is None: out({"error": "библиотека не проверена — каталог не показываю", "why": why or "каталог не читается", "hint": "python3 library.py refresh"}, 1)
     return ix
 
