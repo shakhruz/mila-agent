@@ -34,7 +34,7 @@ printf '#!/bin/bash\necho "%s %s"\nexit 1\n' "$(printf '\342\235\214')" "$MARK" 
 (cd "$R" && env -u CI TESTS_PART=1/2 bash tests/run_all.sh) > "$T/p1.txt" 2>&1 || r1=$?; (cd "$R" && env -u CI TESTS_PART=2/2 bash tests/run_all.sh) > "$T/p2.txt" 2>&1 || r2=$?
 chk "упавший тест красит ровно свою часть" "[ $((r1+r2)) -eq 1 ] && [ \$(cat $T/p1.txt $T/p2.txt | grep -c '^FAILED 1/') -eq 1 ]"
 for w in 0/2 3/2 2 a/b 1/0 1/2/3 ' '; do out=$(cd "$R" && env -u CI TESTS_PART="$w" bash tests/run_all.sh 2>&1); rc=$?; printf '%s\n' "$out" > "$T/w.txt"
-  chk "часть «$w» — отказ с причиной, ни одного теста, не зелёное" "[ $rc -eq 2 ] && grep -q 'nothing was run' $T/w.txt && ! grep -q 'GREEN\|test_' $T/w.txt"; done
+  chk "часть «${w}» — отказ с причиной, ни одного теста, не зелёное" "[ $rc -eq 2 ] && grep -q 'nothing was run' $T/w.txt && ! grep -q 'GREEN\|test_' $T/w.txt"; done
 out=$(cd "$R" && env -u CI TESTS_PART=9/9 bash tests/run_all.sh 2>&1); rc=$?
 chk "в части не оказалось ни одного теста — красное, а не зелёное" "[ $rc -eq 1 ] && ! printf '%s' \"\$out\" | grep -q GREEN"
 printf '#!/bin/bash\nsleep 2\necho "итог 1/1"\n' > "$R/tests/test_bad.sh"
