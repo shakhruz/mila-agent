@@ -367,6 +367,7 @@
 "fb3c948837f0493e"
 ],
 "{claude}/hooks/send-guard.py": [
+"062bf6232c76c68d",
 "0eee0460cee123e3",
 "122df2efd7fc8101",
 "2354dfedcfa4d34a",
@@ -630,6 +631,9 @@
 "1d4fc223e5896157",
 "44201753c22d1a29"
 ],
+"{claude}/hooks/test_inbox_feed_senior.py": [
+"0bfc4a5b15c7ac13"
+],
 "{claude}/hooks/test_limit_probe.py": [
 "0b3f67d806d37d64",
 "119041e955603432",
@@ -799,6 +803,9 @@
 "d160cf5429860e6e",
 "e150868951207c80",
 "ee4051f853bce38e"
+],
+"{claude}/hooks/test_send_guard_uz.py": [
+"71ea74a768e1f264"
 ],
 "{claude}/hooks/test_session_start_senior.py": [
 "4da69151aa6014a9",
@@ -1091,7 +1098,8 @@
 "{claude}/skills/mila-session": [
 "00b4f4f1dedb1e50",
 "994ce74b9d96f4b7",
-"a25e66348ec0f3f6"
+"a25e66348ec0f3f6",
+"e7931aa6f395dc7d"
 ],
 "{claude}/skills/mila-speech": [
 "046d6ce31542bacb",
@@ -1111,7 +1119,8 @@
 "97755979e4ac82b6"
 ],
 "{claude}/skills/mila-uchitsya": [
-"93fe514b1df0f563"
+"93fe514b1df0f563",
+"a29cf185cc749021"
 ],
 "{claude}/skills/mila-update": [
 "05bb84678a3cbaa7",
@@ -1127,6 +1136,7 @@
 "3f5cf45ea9aafc86",
 "40cf9ab4bae4ed7a",
 "4550dc7a6474b880",
+"4f2e4b385867d456",
 "50ff654bb17782be",
 "5d3a53926a552cf4",
 "79c391aa46cc63b7",
@@ -1238,6 +1248,7 @@
 "ff1f4f331e4dea36"
 ],
 "{claude}/skills/pult-dnya": [
+"26593d260c6d50a9",
 "3ade5804d80dfdc0",
 "7cc05ba04a86575d",
 "e0bebc152136fe63",
@@ -1519,6 +1530,9 @@
 "a157c7df8d33d540",
 "b35489297cf0bb13",
 "decb6affcd3eadbe"
+],
+"{claude}/hooks/send-guard.py": [
+"062bf6232c76c68d"
 ],
 "{claude}/hooks/telegram-inbox-feed.py": [
 "6122d7cbbfbc5f4c"
